@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подтверждение регистрации</title>
+<main>
+  <h1>Подтверждение регистрации</h1>
+  <button type="button" disabled>Подтвердить регистрацию</button>
+  <p role="status"></p>
+  <noscript>Для подтверждения регистрации включите JavaScript.</noscript>
+</main>
+<script>
+  const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  history.replaceState(null, '', location.pathname);
+
+  const button = document.querySelector('button');
+  const status = document.querySelector('[role="status"]');
+  button.disabled = !token;
+  if (!token) status.textContent = 'Откройте ссылку из письма.';
+
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const response = await fetch(location.pathname, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (response.ok) {
+        status.textContent = 'Регистрация подтверждена.';
+        return;
+      }
+      if (response.status === 400) {
+        status.textContent = 'Ссылка недействительна или срок её действия истёк.';
+        return;
+      }
+    } catch {
+      // Allow another attempt if the request could not be completed.
+    }
+    status.textContent = 'Подтверждение не удалось. Попробуйте ещё раз.';
+    button.disabled = false;
+  });
+</script>
+</html>
