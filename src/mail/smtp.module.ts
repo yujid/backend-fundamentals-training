@@ -1,5 +1,6 @@
+import { Module } from '@nestjs/common';
 import nodemailer from 'nodemailer';
-import type { AppConfig } from '../config.js';
+import { APP_CONFIG, type AppConfig } from '../config.js';
 
 export const SMTP_MAILER = Symbol('SMTP_MAILER');
 export type SendMail = (message: { to: string; subject: string; text: string }) => Promise<void>;
@@ -18,3 +19,13 @@ export function createSmtpMailer(config: AppConfig['smtp']): SendMail {
     if (result.accepted.length === 0) throw new Error('SMTP did not accept the recipient');
   };
 }
+
+@Module({
+  providers: [{
+    provide: SMTP_MAILER,
+    inject: [APP_CONFIG],
+    useFactory: (config: AppConfig) => createSmtpMailer(config.smtp),
+  }],
+  exports: [SMTP_MAILER],
+})
+export class SmtpModule {}

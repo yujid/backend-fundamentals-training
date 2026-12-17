@@ -1,13 +1,13 @@
-import { Inject, Injectable, Module, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { PrismaLibSql } from '@prisma/adapter-libsql';
-import { appConfig, type AppConfig } from './config.js';
-import { PrismaClient } from './generated/prisma/client.js';
+import { APP_CONFIG, type AppConfig } from '../config.js';
+import { PrismaClient } from '../generated/prisma/client.js';
 
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
   readonly client: PrismaClient;
 
-  constructor(@Inject(appConfig.KEY) config: AppConfig) {
+  constructor(@Inject(APP_CONFIG) config: AppConfig) {
     const adapter = new PrismaLibSql({ url: config.databaseUrl, timeout: 5000 });
     this.client = new PrismaClient({ adapter });
   }
@@ -21,6 +21,3 @@ export class DatabaseService implements OnModuleInit, OnApplicationShutdown {
     await this.client.$disconnect();
   }
 }
-
-@Module({ providers: [DatabaseService], exports: [DatabaseService] })
-export class DatabaseModule {}

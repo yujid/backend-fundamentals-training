@@ -1,28 +1,24 @@
-import { Controller, Get, Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { ApiExcludeController } from '@nestjs/swagger';
-import { appConfig } from './config.js';
-import { DatabaseModule, DatabaseService } from './database.js';
+import { Module, type DynamicModule } from '@nestjs/common';
+import { ConfigModule, registerAs } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AuthModule } from './auth/auth.module.js';
+import type { AppConfig } from './config.js';
+import { DatabaseModule } from './database/database.module.js';
+import { HealthController } from './health.controller.js';
 import { RegistrationModule } from './registration/registration.module.js';
 
-@ApiExcludeController()
-@Controller()
-class HealthController {
-  constructor(private readonly database: DatabaseService) {}
-
-  @Get('health')
-  async health() {
-    await this.database.client.user.findFirst({ select: { id: true } });
-    return { status: 'ok' };
-  }
-}
-
 @Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [appConfig] }),
-    DatabaseModule,
-    RegistrationModule,
-  ],
+  imports: [DatabaseModule, RegistrationModule, AuthModule],
   controllers: [HealthController],
 })
-export class AppModule {}
+export class AppModule {
+  static forRoot(config: AppConfig): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [registerAs('app', () => config)] }),
+        ThrottlerModule.forRoot([{ limit: config.registration.rateLimit, ttl: 60_000 }]),
+      ],
+    };
+  }
+}

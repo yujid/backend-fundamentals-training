@@ -1,32 +1,18 @@
-import { Module } from '@nestjs/common';
-import { ThrottlerModule } from '@nestjs/throttler';
-import { appConfig, type AppConfig } from '../config.js';
-import { DatabaseModule } from '../database.js';
-import { createSmtpMailer, SMTP_MAILER } from '../lib/smtp-mailer.js';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { parseJsonBody } from '../common/json-body.middleware.js';
+import { DatabaseModule } from '../database/database.module.js';
+import { SmtpModule } from '../mail/smtp.module.js';
+import { auditRegistration } from './registration-audit.middleware.js';
 import { RegistrationController } from './registration.controller.js';
 import { RegistrationService } from './registration.service.js';
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-
 @Module({
-  imports: [
-    DatabaseModule,
-    ThrottlerModule.forRootAsync({
-      inject: [appConfig.KEY],
-      useFactory: (config: AppConfig) => [
-        { name: 'default', limit: config.rateLimit, ttl: RATE_LIMIT_WINDOW_MS },
-        { name: 'resend', limit: 10, ttl: RATE_LIMIT_WINDOW_MS },
-      ],
-    }),
-  ],
+  imports: [DatabaseModule, SmtpModule],
   controllers: [RegistrationController],
-  providers: [
-    RegistrationService,
-    {
-      provide: SMTP_MAILER,
-      inject: [appConfig.KEY],
-      useFactory: (config: AppConfig) => createSmtpMailer(config.smtp),
-    },
-  ],
+  providers: [RegistrationService],
 })
-export class RegistrationModule {}
+export class RegistrationModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(auditRegistration, parseJsonBody).forRoutes(RegistrationController);
+  }
+}
