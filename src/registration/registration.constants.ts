@@ -1,0 +1,2 @@
+export const CONFIRMATION_TTL_SECONDS = 600;
+export const RESEND_DELAY_SECONDS = 60;

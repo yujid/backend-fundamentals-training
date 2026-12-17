@@ -1,0 +1,43 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserStatus {
+  pending
+  active
+}
+
+enum RegistrationMethod {
+  otp
+  magic_link
+}
+
+model User {
+  id                    String                 @id
+  email                 String                 @unique
+  passwordHash          String                 @map("password_hash")
+  status                UserStatus
+  registrationChallenge RegistrationChallenge?
+
+  @@map("users")
+}
+
+model RegistrationChallenge {
+  id         String             @id
+  userId     String             @unique @map("user_id")
+  user       User               @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  method     RegistrationMethod
+  secretHash Bytes              @map("secret_hash")
+  attempts   Int                @default(0)
+  lastSentAt BigInt             @map("last_sent_at")
+  consumedAt BigInt?            @map("consumed_at")
+
+  @@map("registration_challenges")
+}
