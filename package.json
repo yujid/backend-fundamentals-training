@@ -12,7 +12,8 @@
     "prisma": "cross-env RUST_LOG=info prisma",
     "prestart": "npm run build",
     "start": "node --env-file-if-exists=.env dist/main.js",
-    "test": "npm run build && node --test"
+    "test": "npm run build && node --test",
+    "test:coverage": "npm test -- --experimental-test-coverage --test-coverage-include=\"dist/**/*.js\" --test-coverage-exclude=\"dist/generated/**\" --test-coverage-lines=80"
   },
   "dependencies": {
     "@nestjs/common": "11.2.14",
@@ -24,9 +25,13 @@
     "@prisma/adapter-libsql": "7.10.1",
     "@prisma/client": "7.10.1",
     "argon2": "0.44.0",
+    "cookie": "1.1.1",
+    "express": "5.2.1",
+    "jose": "6.3.1",
     "nodemailer": "10.6.7",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "tldts": "7.6.9",
     "zod": "4.6.7"
   },
   "overrides": {

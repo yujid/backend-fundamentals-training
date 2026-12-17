@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { email } from '../common/email.schema.js';
 import { CONFIRMATION_TTL_SECONDS, RESEND_DELAY_SECONDS } from './registration.constants.js';
 
-const emailPattern = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
-const email = z.string().trim().toLowerCase().check(z.email({ pattern: emailPattern })).max(254);
 const uuid = z.guid();
 const passwordLength = { minLength: 8, maxLength: 128 };
 const password = z.string()
