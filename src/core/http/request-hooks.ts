@@ -3,8 +3,10 @@ import {
   InjectThrottlerStorage,
   type ThrottlerStorage,
 } from '@nestjs/throttler';
+import { isUUID } from 'class-validator';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ConfigService } from '@/core/config/config.service';
+import { AuthAuditService } from '@/modules/auth/auth-audit.service';
 import { AuthorizationService } from '@/modules/authorization/authorization.service';
 import { ApiError } from './api-error';
 
@@ -15,6 +17,7 @@ export class RequestHooks {
   constructor(
     private readonly config: ConfigService,
     private readonly authorization: AuthorizationService,
+    private readonly audit: AuthAuditService,
     @InjectThrottlerStorage() private readonly limits: ThrottlerStorage,
   ) {}
 
@@ -61,7 +64,23 @@ export class RequestHooks {
     });
 
     server.addHook('onResponse', (request, reply, done) => {
-      const { auth, registration } = request.routeOptions.config;
+      const { auth, registration, rbac } = request.routeOptions.config;
+
+      if (rbac) {
+        const params = request.params as Record<string, string>;
+        const id = request.rbacEntityId ?? params[rbac + 'Id'];
+
+        this.audit.write({
+          event: 'rbac_admin',
+          requestId: request.id,
+          actorUserId: request.userId,
+          operation: request.method + ' ' + request.routeOptions.url,
+          entity: rbac,
+          entityId: isUUID(id) ? id : undefined,
+          version: request.policyVersion,
+          result: reply.statusCode,
+        });
+      }
 
       if (registration)
         this.logger.log({

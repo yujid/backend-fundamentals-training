@@ -16,6 +16,13 @@ it('checks migrated tables and serves OpenAPI for registration and login', async
     openapi: '3.1.0',
     paths: {
       '/auth/refresh': { post: { security: [{ refresh_token: [] }] } },
+      '/admin/rbac/roles': {
+        get: { security: [{ access_token: [] }] },
+        post: { security: [{ access_token: [] }] },
+      },
+      '/admin/rbac/users/{userId}/roles': {
+        put: { security: [{ access_token: [] }] },
+      },
       '/auth/login': {
         post: {
           responses: { 204: { headers: { 'Set-Cookie': expect.anything() } } },

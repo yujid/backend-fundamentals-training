@@ -32,7 +32,7 @@ async function start(method?: ConfirmationMethod, origin?: string) {
   });
   const id = randomUUID();
   await api.users.insert({ id, email, passwordHash, status: 'active' });
-  await assignRole(api.db, id, 1);
+  await assignRole(api.db, id, 'user');
   const login = (payload = credentials, headers?: Record<string, string>) =>
     api.request('/auth/login', { payload, headers });
   const confirm = (payload: unknown) =>

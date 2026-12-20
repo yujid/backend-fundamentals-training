@@ -66,6 +66,7 @@ export const configValidationSchema = Joi.object<Config>({
   AUTH_AUDIT_HMAC_KEY: secret,
   JWT_ISSUER: Joi.string().trim().required(),
   JWT_AUDIENCE: Joi.string().trim().required(),
+  RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().guid().empty(''),
   SMTP_HOST: Joi.string().default('127.0.0.1'),
   SMTP_PORT: port.default(1025),
   SMTP_FROM: Joi.string().default('no-reply@example.test'),

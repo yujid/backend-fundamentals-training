@@ -14,6 +14,7 @@ import { ConfigService } from '@/core/config/config.service';
 import type { ConfirmationMethod } from '@/core/config/config.types';
 import { ApiError } from '@/core/http/api-error';
 import { SMTP_MAILER, type SendMail } from '@/core/mail/smtp.module';
+import { RbacPolicyService } from '@/modules/rbac/rbac-policy.service';
 import { User } from '@/modules/users/user.entity';
 import { RegistrationChallenge } from './registration-challenge.entity';
 import { confirmationText, type ConfirmationEmail } from './registration-mail';
@@ -47,6 +48,7 @@ export class RegistrationService {
     @InjectRepository(RegistrationChallenge)
     private readonly challenges: Repository<RegistrationChallenge>,
     private readonly config: ConfigService,
+    private readonly policy: RbacPolicyService,
     @Inject(SMTP_MAILER) private readonly sendMail: SendMail,
   ) {
     this.hmacKey = Buffer.from(
@@ -86,15 +88,16 @@ export class RegistrationService {
   @Transactional()
   private async createAccount(user: User, challenge: IssuedSecret | null) {
     await this.users.insert(user);
-    if (challenge) {
-      await this.challenges.insert({
-        id: challenge.attemptId,
-        userId: user.id,
-        method: challenge.method,
-        secretHash: challenge.hash,
-        lastSentAt: new Date(),
-      });
-    }
+
+    if (!challenge) return this.policy.assignDefaultRole(user.id);
+
+    await this.challenges.insert({
+      id: challenge.attemptId,
+      userId: user.id,
+      method: challenge.method,
+      secretHash: challenge.hash,
+      lastSentAt: new Date(),
+    });
   }
 
   async confirm(body: ConfirmRegistrationDto): Promise<ActiveUserDto> {
@@ -151,8 +154,11 @@ export class RegistrationService {
       });
       return null;
     }
+
     await this.users.update(user.id, { status: 'active' });
+    await this.policy.assignDefaultRole(user.id);
     await this.challenges.update(challenge.id, { consumedAt: now });
+
     return { id: user.id, email: user.email, status: 'active' };
   }
 
