@@ -8,7 +8,6 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { RouteConfig } from '@nestjs/platform-fastify';
 import {
   ApiOperation,
   ApiAcceptedResponse,
@@ -17,6 +16,7 @@ import {
   ApiExcludeEndpoint,
 } from '@nestjs/swagger';
 import type { FastifyRequest, FastifyReply } from 'fastify';
+import { Access } from '@/core/http/access.decorator';
 import { ApiErrors } from '@/core/http/api-responses';
 import {
   ApiConfirmation,
@@ -41,7 +41,7 @@ export class RegistrationController {
   constructor(private readonly registration: RegistrationService) {}
 
   @Post()
-  @RouteConfig({ registration: 'register' })
+  @Access({ public: true, registration: 'register' })
   @ApiOperation({ summary: 'Register an account' })
   @ApiCreatedResponse({ type: ActiveUserDto })
   @ApiAcceptedResponse({ type: ConfirmationRequiredDto })
@@ -57,7 +57,7 @@ export class RegistrationController {
   }
 
   @Post('confirm')
-  @RouteConfig({ registration: 'confirm' })
+  @Access({ public: true, registration: 'confirm' })
   @HttpCode(200)
   @ApiOperation({ summary: 'Confirm registration by code or link token' })
   @ApiConfirmation(registrationToken)
@@ -71,7 +71,7 @@ export class RegistrationController {
   }
 
   @Post('resend')
-  @RouteConfig({ registration: 'resend' })
+  @Access({ public: true, registration: 'resend' })
   @HttpCode(202)
   @ApiOperation({ summary: 'Resend a pending registration confirmation' })
   @ApiAcceptedResponse({ type: ConfirmationRequiredDto })
@@ -81,6 +81,7 @@ export class RegistrationController {
   }
 
   @Get('confirm')
+  @Access({ public: true })
   @ApiExcludeEndpoint()
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Cache-Control', 'no-store')

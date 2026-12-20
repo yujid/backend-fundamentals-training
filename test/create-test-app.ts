@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Req, type Type } from '@nestjs/common';
 import { ConfigService as NestConfigService } from '@nestjs/config';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { Test } from '@nestjs/testing';
@@ -15,18 +15,19 @@ import type { Config } from '@/core/config/config.types';
 import { validateConfig } from '@/core/config/config.validation';
 import { SMTP_MAILER, type SendMail } from '@/core/mail/smtp.module';
 import {
-  AccessGuard,
+  Access,
   type AuthenticatedRequest,
-} from '@/modules/auth/access.guard';
-import { AuthModule } from '@/modules/auth/auth.module';
+} from '@/core/http/access.decorator';
+import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { LoginChallenge } from '@/modules/auth/login-challenge.entity';
 import { RegistrationChallenge } from '@/modules/registration/registration-challenge.entity';
 import { User } from '@/modules/users/user.entity';
+import { createPolicy } from './rbac-fixture';
 
 @Controller()
-@UseGuards(AccessGuard)
 class ProtectedController {
   @Get('protected')
+  @Access({ permission: 'users', action: 'read' })
   get(@Req() request: AuthenticatedRequest) {
     return { userId: request.userId };
   }
@@ -57,7 +58,7 @@ afterAll(async () => {
 });
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'OPTIONS';
+  method?: 'GET' | 'POST' | 'OPTIONS' | 'PATCH' | 'HEAD' | 'DELETE';
   headers?: Record<string, string>;
   payload?: unknown;
   rawBody?: string;
@@ -67,7 +68,11 @@ export type ApiResponse = Awaited<
   ReturnType<Awaited<ReturnType<typeof createTestApp>>['request']>
 >;
 
-export async function createTestApp(overrides: Partial<Config> = {}) {
+export async function createTestApp(
+  overrides: Partial<Config> = {},
+  controllers: Type[] = [],
+  withPolicy = true,
+) {
   const name = 'identity_test_' + randomUUID().replaceAll('-', '');
   await admin.query(`CREATE DATABASE "${name}"`);
   database = name;
@@ -87,8 +92,8 @@ export async function createTestApp(overrides: Partial<Config> = {}) {
     },
   );
   const module = await Test.createTestingModule({
-    imports: [AppModule, AuthModule],
-    controllers: [ProtectedController],
+    imports: [AppModule, AuthorizationModule],
+    controllers: [ProtectedController, ...controllers],
   })
     .overrideProvider(ConfigService)
     .useValue(config)
@@ -101,9 +106,10 @@ export async function createTestApp(overrides: Partial<Config> = {}) {
   );
   app = server;
   await configureApp(server);
-  await server.init();
   const db = server.get(DataSource);
   expect(db.options.database).toBe(name);
+  if (withPolicy) await createPolicy(db);
+  await server.init();
 
   async function request(url: string, options: RequestOptions = {}) {
     const payload = options.rawBody ?? JSON.stringify(options.payload);

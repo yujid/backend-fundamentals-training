@@ -1,10 +1,10 @@
 # Health Module
 
-The Health module provides a health check endpoint at `GET /health`
+Docker uses `GET /health` to check the running API. The separate `GET /health/ready` probe checks the identity tables, route declarations, audit availability and current RBAC policy. It returns 503 while the RBAC tables from task 2.1.3 are missing.
 
 ## Enable / Disable
 
-The health check is controlled by the `HEALTH_CHECK_ENABLED` environment variable:
+The database check for `GET /health` is controlled by the `HEALTH_CHECK_ENABLED` environment variable:
 
 | Value   | Behavior                                         |
 | ------- | ------------------------------------------------ |

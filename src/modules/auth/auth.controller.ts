@@ -8,7 +8,6 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { RouteConfig } from '@nestjs/platform-fastify';
 import {
   ApiAcceptedResponse,
   ApiCookieAuth,
@@ -16,6 +15,7 @@ import {
   ApiOperation,
 } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { Access } from '@/core/http/access.decorator';
 import {
   ApiErrors,
   ApiLoginUnavailable,
@@ -49,7 +49,7 @@ export class AuthController {
   ) {}
 
   @Post('login')
-  @RouteConfig({ auth: 'login' })
+  @Access({ public: true, auth: 'login' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Sign in with email and password' })
   @ApiAcceptedResponse({ type: ConfirmationRequiredDto })
@@ -74,7 +74,7 @@ export class AuthController {
   }
 
   @Post('login/confirm')
-  @RouteConfig({ auth: 'confirm' })
+  @Access({ public: true, auth: 'confirm' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Confirm sign-in' })
   @ApiConfirmation(loginToken)
@@ -90,7 +90,7 @@ export class AuthController {
   }
 
   @Post('login/resend')
-  @RouteConfig({ auth: 'resend' })
+  @Access({ public: true, auth: 'resend' })
   @HttpCode(202)
   @ApiOperation({ summary: 'Resend a sign-in confirmation' })
   @ApiAcceptedResponse({ type: ChallengeDto })
@@ -100,7 +100,7 @@ export class AuthController {
   }
 
   @Post('refresh')
-  @RouteConfig({ auth: 'refresh' })
+  @Access({ public: true, auth: 'refresh' })
   @HttpCode(204)
   @ApiCookieAuth('refresh_token')
   @ApiOperation({ summary: 'Refresh session cookies' })
@@ -118,7 +118,7 @@ export class AuthController {
   }
 
   @Post('logout')
-  @RouteConfig({ auth: 'logout' })
+  @Access({ public: true, auth: 'logout' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Clear session cookies' })
   @ApiSessionCookies()
@@ -131,7 +131,7 @@ export class AuthController {
   }
 
   @Get('login/confirm')
-  @RouteConfig({ auth: 'confirm' })
+  @Access({ public: true, auth: 'confirm' })
   @ApiExcludeEndpoint()
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Referrer-Policy', 'no-referrer')

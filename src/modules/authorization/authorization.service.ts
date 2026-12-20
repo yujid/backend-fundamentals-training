@@ -1,0 +1,152 @@
+import { Injectable, Logger } from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import { ConfigService } from '@/core/config/config.service';
+import {
+  validRule,
+  type AccessRule,
+  type AuthenticatedRequest,
+} from '@/core/http/access.decorator';
+import { ApiError } from '@/core/http/api-error';
+import {
+  authContext,
+  AuthAuditService,
+} from '@/modules/auth/auth-audit.service';
+import { AuthService } from '@/modules/auth/auth.service';
+import { PolicyUnavailable, RbacService } from './rbac.service';
+
+@Injectable()
+export class AuthorizationService {
+  private readonly logger = new Logger(AuthorizationService.name);
+  private routesValid = true;
+
+  constructor(
+    private readonly auth: AuthService,
+    private readonly auditLog: AuthAuditService,
+    private readonly rbac: RbacService,
+    private readonly config: ConfigService,
+  ) {}
+
+  checkRoute(operation: string, rule?: AccessRule) {
+    if (validRule(rule)) return;
+
+    this.routesValid = false;
+    this.logger.error({
+      event: 'route_configuration',
+      operation,
+      result: 'invalid',
+    });
+  }
+
+  async checkReadiness() {
+    if (!this.routesValid || !this.auditLog.healthy)
+      throw new ApiError(503, 'authorization_unavailable');
+
+    await this.rbac.checkReadiness();
+  }
+
+  async authorize(request: FastifyRequest) {
+    const rule = request.routeOptions.config.access;
+
+    if (!rule || !validRule(rule))
+      this.unavailable(request, 'route_configuration');
+
+    if (
+      rule.public ||
+      (rule.receipt && Object.hasOwn(request.headers, rule.receipt))
+    ) {
+      this.checkOrigin(request);
+      return;
+    }
+
+    const { permission, action } = rule;
+
+    if (!permission || !action)
+      this.unavailable(request, 'route_configuration');
+
+    try {
+      request.userId = await this.auth.authenticate(
+        request.cookies.access_token,
+        'access',
+        authContext(request),
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 401) throw error;
+
+      this.unavailable(request, 'users');
+    }
+
+    if (request.protocol !== 'https') throw new ApiError(403, 'https_required');
+
+    this.checkOrigin(request);
+
+    const decision = await this.rbac
+      .authorize(request.userId, permission, action)
+      .catch((error) => {
+        return this.unavailable(
+          request,
+          error instanceof PolicyUnavailable
+            ? error.dependency
+            : 'rbac_snapshot',
+        );
+      });
+
+    request.policyVersion = decision.version;
+
+    if (!decision.allowed) this.deny(request, 'permission_denied');
+
+    this.audit(request, 'allowed');
+  }
+
+  requireOwner(request: AuthenticatedRequest, ownerId: string) {
+    if (!request.userId || request.userId !== ownerId)
+      this.deny(request, 'ownership_denied');
+  }
+
+  private checkOrigin(request: FastifyRequest) {
+    const { origin } = request.headers;
+    const api = this.config.get('PUBLIC_BASE_URL');
+    const frontend = this.config.get('CORS_ORIGIN');
+
+    if (origin === api) return;
+    if (origin && origin !== frontend) this.deny(request, 'csrf_rejected');
+    if (request.method === 'GET' || request.method === 'HEAD') return;
+
+    const foreignSite = ['same-site', 'cross-site'].includes(
+      String(request.headers['sec-fetch-site']),
+    );
+
+    if (
+      origin
+        ? request.headers['x-csrf-protection'] !== '1'
+        : foreignSite || (frontend && frontend !== api)
+    ) {
+      this.deny(request, 'csrf_rejected');
+    }
+  }
+
+  private deny(request: FastifyRequest, code: string): never {
+    this.audit(request, code);
+    throw new ApiError(403, code);
+  }
+
+  private unavailable(request: FastifyRequest, dependency: string): never {
+    this.audit(request, 'authorization_unavailable', dependency);
+    throw new ApiError(503, 'authorization_unavailable');
+  }
+
+  private audit(request: FastifyRequest, result: string, dependency?: string) {
+    const { permission, action } = request.routeOptions.config.access ?? {};
+
+    this.auditLog.write({
+      event: 'authorization',
+      requestId: request.id,
+      actorUserId: request.userId,
+      operation: request.method + ' ' + request.routeOptions.url,
+      permission,
+      action,
+      version: request.policyVersion,
+      result,
+      dependency,
+    });
+  }
+}
