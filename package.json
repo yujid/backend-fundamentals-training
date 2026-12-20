@@ -1,51 +1,100 @@
 {
   "name": "backend-fundamentals-training",
   "version": "0.1.0",
+  "description": "",
+  "author": "",
   "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=24"
-  },
+  "license": "UNLICENSED",
   "scripts": {
-    "build": "prisma generate && tsc -p tsconfig.json",
-    "db:migrate": "npm run prisma -- migrate deploy",
-    "prisma": "cross-env RUST_LOG=info prisma",
-    "prestart": "npm run build",
-    "start": "node --env-file-if-exists=.env dist/main.js",
-    "test": "npm run build && node --test",
-    "test:coverage": "npm test -- --experimental-test-coverage --test-coverage-include=\"dist/**/*.js\" --test-coverage-exclude=\"dist/generated/**\" --test-coverage-lines=80"
+    "build": "nest build",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:debug": "nest start --debug --watch",
+    "start:prod": "node dist/main",
+    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:cov": "jest --config ./test/jest-e2e.json --runInBand --coverage --testRegex=\".*[.](e2e-)?spec[.]ts$\"",
+    "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "typeorm": "typeorm-ts-node-commonjs",
+    "migration:create": "npm run typeorm -- migration:create src/database/migrations/Migration",
+    "migration:generate": "npm run typeorm -- migration:generate src/database/migrations/Migration -d src/database/data-source.ts",
+    "migration:run": "npm run typeorm -- migration:run -d src/database/data-source.ts",
+    "migration:revert": "npm run typeorm -- migration:revert -d src/database/data-source.ts",
+    "migration:show": "npm run typeorm -- migration:show -d src/database/data-source.ts",
+    "env:init": "node scripts/init-env.cjs"
   },
   "dependencies": {
-    "@nestjs/common": "11.2.14",
-    "@nestjs/config": "4.0.4",
-    "@nestjs/core": "11.2.14",
-    "@nestjs/platform-express": "11.2.14",
+    "@fastify/compress": "^8.3.1",
+    "@fastify/cookie": "^11.0.2",
+    "@nestjs/common": "^11.0.1",
+    "@nestjs/config": "^4.0.2",
+    "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-fastify": "^11.1.13",
     "@nestjs/swagger": "11.4.8",
+    "@nestjs/terminus": "^11.0.0",
     "@nestjs/throttler": "6.8.0",
-    "@prisma/adapter-libsql": "7.10.1",
-    "@prisma/client": "7.10.1",
+    "@nestjs/typeorm": "^11.0.1",
     "argon2": "0.44.0",
-    "cookie": "1.1.1",
-    "express": "5.2.1",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.3",
+    "dotenv": "^16.4.7",
+    "fastify": "5.7.4",
+    "joi": "^18.0.2",
     "jose": "6.3.1",
     "nodemailer": "10.6.7",
-    "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2",
+    "pg": "^8.20.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
     "tldts": "7.6.9",
-    "zod": "4.6.7"
-  },
-  "overrides": {
-    "@prisma/config": {
-      "effect": "3.22.6"
-    }
+    "typeorm": "^0.3.28",
+    "typeorm-transactional": "^0.5.0"
   },
   "devDependencies": {
-    "@nestjs/testing": "11.2.14",
-    "@types/express": "5.0.6",
-    "@types/node": "24.19.5",
+    "@eslint/eslintrc": "^3.2.0",
+    "@eslint/js": "^9.18.0",
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.0.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.10.7",
     "@types/nodemailer": "8.0.2",
-    "cross-env": "10.1.0",
-    "prisma": "7.10.1",
-    "typescript": "5.9.3"
+    "@types/supertest": "^6.0.2",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-prettier": "^5.2.2",
+    "globals": "^16.0.0",
+    "jest": "^30.0.0",
+    "prettier": "^3.4.2",
+    "source-map-support": "^0.5.21",
+    "supertest": "^7.0.0",
+    "ts-jest": "^29.2.5",
+    "ts-loader": "^9.5.2",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0"
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "transform": {
+      "^.+\\.(t|j)s$": "ts-jest"
+    },
+    "collectCoverageFrom": [
+      "**/*.(t|j)s"
+    ],
+    "coverageDirectory": "../coverage",
+    "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/$1"
+    }
   }
 }

@@ -1,28 +1,26 @@
-import 'reflect-metadata';
-import { readFileSync } from 'node:fs';
 import { ConsoleLogger } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { AppModule } from './app.module.js';
-import { loadConfig } from './config.js';
-import { configureApp } from './configure-app.js';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import {
+  initializeTransactionalContext,
+  StorageDriver,
+} from 'typeorm-transactional';
+import { AppModule } from './core/app/app.module';
+import { configureApp, createAdapter } from './core/app/configure-app';
+import { ConfigService } from '@/core/config/config.service';
 
-const config = loadConfig();
-const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
-  bodyParser: false,
-  logger: new ConsoleLogger({ json: true }),
-  httpsOptions: config.https ? {
-    cert: readFileSync(config.https.certPath),
-    key: readFileSync(config.https.keyPath),
-  } : undefined,
-});
-
-app.enableShutdownHooks();
-configureApp(app, config);
-
-try {
-  await app.listen(config.port, config.host);
-} catch (error) {
-  await app.close();
-  throw error;
+async function bootstrap() {
+  initializeTransactionalContext({ storageDriver: StorageDriver.AUTO });
+  await ConfigModule.envVariablesLoaded;
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    createAdapter(),
+    { logger: new ConsoleLogger({ json: true }) },
+  );
+  app.enableShutdownHooks();
+  await configureApp(app);
+  const config = app.get(ConfigService);
+  await app.listen(config.get('PORT'), config.get('HOST'));
 }
+void bootstrap();

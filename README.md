@@ -1,43 +1,73 @@
 # Регистрация и аутентификация
 
-API на Node.js 24, NestJS (TypeScript), Prisma и SQLite. Для новых функций используйте модули NestJS. Письма с подтверждением регистрации и входа отправляются через SMTP.
+Практические задания 1.1.0 и 1.1.1 на NestJS, Fastify и PostgreSQL. Для локальной разработки нужны Docker с Compose, Node.js 24 и OpenSSL.
 
-Объявляйте локальные переменные через `const`. Используйте Zod для схем API. Валидация, типы TypeScript и документация OpenAPI опираются на одну схему.
+## Запуск в Docker
 
-## Запуск
+Запустите Docker Desktop и выполните в корне проекта.
 
 ```sh
+npm run env:init
+docker compose up -d --build --wait
+docker compose ps
+curl --cacert .local-tls/localhost.crt https://localhost:3007/health
+```
+
+Команда `env:init` создаёт `.env` с шестью независимыми ключами и самоподписанный сертификат для localhost в `.local-tls`. Существующие ключи и настройки сохраняются. Сертификат нужен для входа по HTTPS. Доверие к нему можно указать для конкретного запроса через `curl --cacert`.
+
+| Сервис | Адрес |
+| --- | --- |
+| NestJS | `https://localhost:3007` |
+| OpenAPI | `https://localhost:3007/openapi.json` |
+| PostgreSQL 18 | `127.0.0.1:5432` |
+| Письма Mailpit | `http://localhost:8025` |
+| SMTP Mailpit | `127.0.0.1:1025` |
+
+При первом запуске Compose собирает API и ждёт готовности PostgreSQL. Миграции применяются автоматически при `POSTGRES_MIGRATIONS_RUN=true`. Оставьте `POSTGRES_SYNCHRONIZE=false`. В контейнере API обращается к базе и почтовому серверу по именам `postgres` и `mailpit`. С хоста доступны только локальные порты.
+
+```sh
+docker compose logs -f api          # Логи приложения
+docker compose down                 # Остановить сервисы, сохранив данные
+docker compose up -d --wait         # Запустить снова
+docker compose up -d --build --wait # Пересобрать после изменений кода
+```
+
+Данные PostgreSQL сохраняются в именованном томе `postgres_data`. Флаг `-v` у `docker compose down` удаляет том вместе с базой.
+
+## Разработка с перезапуском NestJS
+
+Чтобы запустить API на хосте и оставить базу и почту в Docker, освободите порт API и запустите dev-сервер.
+
+```sh
+docker compose stop api
+docker compose up -d --wait postgres mailpit
 npm ci
-cp .env.example .env
-node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+npm run start:dev
 ```
 
-Запишите сгенерированный ключ в `REGISTRATION_HMAC_KEY` в `.env`. Тем же способом сгенерируйте четыре отдельных значения для `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `LOGIN_CHALLENGE_HMAC_KEY` и `AUTH_AUDIT_HMAC_KEY`. Заполните `JWT_ISSUER` и `JWT_AUDIENCE` значениями из примера. Сохраните ключи между перезапусками, чтобы выданные коды, ссылки и токены оставались действительными. `DATABASE_PATH` задаёт файл SQLite. По умолчанию это `registration.sqlite`.
+Перед возвратом к полному запуску в Docker остановите dev-сервер. Для ручной работы с миграциями доступны `npm run migration:show`, `npm run migration:generate`, `npm run migration:run` и `npm run migration:revert`. Последняя команда откатывает последнюю миграцию и может удалить данные.
 
-Если файл уже создан предыдущей версией приложения и содержит таблицы регистрации, сначала укажите его в `DATABASE_PATH` и один раз отметьте начальную миграцию как применённую. Следующая миграция обновит таблицы в том же файле и сохранит записи.
+## Структура
 
-```sh
-npm run prisma -- migrate resolve --applied 0_init
-```
-
-Примените миграции и запустите приложение. При обычном перезапуске достаточно `npm start`.
-
-```sh
-npm run db:migrate
-npm start
-```
-
-API по умолчанию слушает `http://localhost:3000`. Описание доступно по `/openapi.json`, проверка сервиса по `/health`.
-
-## Структура приложения
-
-В `src/registration` находятся регистрация и активация аккаунта, в `src/auth` — вход, подтверждение входа, проверка и обновление токенов. Каждый модуль хранит пути и описание операций OpenAPI в `*.api.ts`, схемы Zod и типы запросов в `*.dto.ts`. Prisma и SMTP подключаются через `DatabaseModule` и `SmtpModule`.
-
-Глобальная проверка CSRF выполняется до обработки запроса в модуле. Модули подключают `parseJsonBody` через `MiddlewareConsumer`, так как для входа и обновления токенов HTTPS и лимит по IP проверяются до разбора JSON. Размер тела ограничен 8 КиБ.
+- `src/modules/users` содержит сущность пользователя и экспортирует репозиторий TypeORM.
+- `src/modules/registration` отвечает за создание и активацию аккаунта, повторную отправку письма.
+- `src/modules/auth` отвечает за вход, подтверждение входа, JWT, cookies, аудит и `AccessGuard`.
+- `src/core` содержит настройки Joi, подключение TypeORM, SMTP, проверку готовности и общие компоненты HTTP. DTO проверяет Nest `ValidationPipe`. Fastify проверяет origin, HTTPS и лимиты по IP до разбора тела запроса. Размер тела ограничен 8 КиБ.
+- `src/database` содержит конфигурацию TypeORM CLI и миграции. Сущности лежат рядом с кодом своих модулей. Для транзакций используется `@Transactional()`.
+- `src/assets` содержит две страницы подтверждения по ссылке. Nest CLI копирует их при сборке.
 
 ## Тесты
 
-`npm test` проверяет конфигурацию, регистрацию и аутентификацию через HTTP. Для тестов используются временные базы SQLite с миграциями Prisma и подменённая отправка писем. Локальный `.env` и SMTP-сервер для запуска тестов не нужны. `npm run test:coverage` дополнительно проверяет, что покрыто не менее 80% строк в измеряемых модулях приложения.
+```sh
+npm ci
+docker compose up -d --wait postgres
+npm test             # Модульные тесты без базы
+npm run test:e2e     # HTTP через Fastify и реальный PostgreSQL
+npm run test:cov     # Оба набора и проверка покрытия строк от 80%
+npm run lint
+```
+
+Для e2e нужен доступ к базе `postgres` и право создавать базы. По умолчанию подходят параметры из Docker Compose. Для другого тестового сервера передайте `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` и `POSTGRES_PASSWORD` через окружение процесса. Jest игнорирует локальный `.env`. Каждый тест запускает миграции в отдельной временной базе и удаляет её после проверки. Письма остаются в памяти теста.
 
 ## Запросы
 
@@ -48,7 +78,7 @@ API по умолчанию слушает `http://localhost:3000`. Описан
 | `POST /auth/register/resend` | `email` | `202` с данными обновлённой попытки |
 
 ```sh
-curl -i http://localhost:3000/auth/register \
+curl -i --cacert .local-tls/localhost.crt https://localhost:3007/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":" Learner+demo@Example.com ","password":"пример123"}'
 ```
@@ -57,36 +87,15 @@ curl -i http://localhost:3000/auth/register \
 
 ## Подтверждение по email
 
-Установите `REGISTRATION_EMAIL_CONFIRMATION_ENABLED=true` и выберите `otp` или `magic_link` в `REGISTRATION_EMAIL_CONFIRMATION_METHOD`. Для локальной проверки можно запустить Mailpit. Настройки SMTP из `.env.example` подходят для этой команды.
+Установите `REGISTRATION_EMAIL_CONFIRMATION_ENABLED=true` и выберите `otp` или `magic_link` в `REGISTRATION_EMAIL_CONFIRMATION_METHOD`. После изменения `.env` выполните `docker compose up -d --wait api` или перезапустите локальный NestJS. Mailpit принимает письма внутри проекта без отправки внешним получателям.
 
-```sh
-docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
-```
-
-Письма появятся в `http://localhost:8025`. Ссылка ведёт на страницу по адресу `PUBLIC_BASE_URL`. Аккаунт активируется после нажатия кнопки подтверждения. При работе через браузер с другого origin задайте его в `CORS_ORIGIN` и добавьте `X-CSRF-Protection: 1` к POST-запросам.
+Письма появятся в `http://localhost:8025`. Ссылка ведёт на страницу по адресу `PUBLIC_BASE_URL`. Секрет передаётся во фрагменте URL. Аккаунт активируется после нажатия кнопки подтверждения. При работе через браузер с другого origin задайте его в `CORS_ORIGIN` и добавьте `X-CSRF-Protection: 1` к POST-запросам.
 
 Код и ссылка действуют 10 минут. Повторная отправка доступна через 60 секунд, в том числе после истечения срока или исчерпания попыток OTP. Она заменяет секрет и сохраняет способ первоначальной регистрации. При сбое SMTP API возвращает `503`, а аккаунт и попытка остаются в базе для повторной отправки.
 
 С одного IP разрешено до 10 запросов повторной отправки за минуту. Порог регистрации за минуту задаётся в `REGISTRATION_RATE_LIMIT` и по умолчанию равен 10. Эти ограничения действуют в пределах процесса.
 
 ## Аутентификация
-
-Маршруты аутентификации требуют HTTPS. Для локального запуска можно создать сертификат для `localhost`.
-
-```sh
-mkdir -p .local-tls
-openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
-  -keyout .local-tls/localhost.key -out .local-tls/localhost.crt \
-  -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
-```
-
-Укажите в `.env` пути к сертификату и ключу, затем запустите API.
-
-```dotenv
-HTTPS_CERT_PATH=.local-tls/localhost.crt
-HTTPS_KEY_PATH=.local-tls/localhost.key
-PUBLIC_BASE_URL=https://localhost:3000
-```
 
 При терминации TLS на обратном прокси задайте его доверенный IP или подсеть в `TRUST_PROXY` и публичный HTTPS-адрес в `PUBLIC_BASE_URL`. Для отдельного браузерного origin задайте `CORS_ORIGIN`. Запросы с этого origin должны отправляться с `credentials: "include"`, а POST также должен содержать `X-CSRF-Protection: 1`.
 
@@ -100,7 +109,7 @@ PUBLIC_BASE_URL=https://localhost:3000
 
 ```sh
 curl -i --cacert .local-tls/localhost.crt -c .local-tls/cookies.txt \
-  https://localhost:3000/auth/login \
+  https://localhost:3007/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"learner+demo@example.com","password":"пример123"}'
 ```

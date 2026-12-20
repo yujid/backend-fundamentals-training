@@ -1,0 +1,45 @@
+import { expect } from '@jest/globals';
+import { createTestApp } from './create-test-app';
+
+it('checks migrated tables and serves OpenAPI for registration and login', async () => {
+  const { request } = await createTestApp();
+  const health = await request('/health', { method: 'GET' });
+  expect(health.status).toBe(200);
+  expect(health.json()).toMatchObject({
+    status: 'ok',
+    details: { postgres: { status: 'up' } },
+  });
+  const spec = await request('/openapi.json', { method: 'GET' });
+  expect(spec.status).toBe(200);
+  const api = spec.json();
+  expect(api).toMatchObject({
+    openapi: '3.1.0',
+    paths: {
+      '/auth/refresh': { post: { security: [{ refresh_token: [] }] } },
+      '/auth/login': {
+        post: {
+          responses: { 204: { headers: { 'Set-Cookie': expect.anything() } } },
+        },
+      },
+    },
+  });
+  for (const path of ['/auth/register/confirm', '/auth/login/confirm']) {
+    expect(api).toHaveProperty(
+      [
+        'paths',
+        path,
+        'post',
+        'requestBody',
+        'content',
+        'application/json',
+        'schema',
+        'oneOf',
+        'length',
+      ],
+      2,
+    );
+  }
+  expect(api).toHaveProperty(
+    'components.schemas.ConfirmationRequiredDto.properties.attemptId',
+  );
+});
