@@ -1,11 +1,11 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import argon2 from 'argon2';
-import { appConfig, type AppConfig } from '../config.js';
-import { DatabaseService } from '../database.js';
+import { APP_CONFIG, type AppConfig } from '../config.js';
+import { DatabaseService } from '../database/database.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { ApiError } from '../lib/http-errors.js';
-import { SMTP_MAILER, type SendMail } from '../lib/smtp-mailer.js';
+import { ApiError } from '../common/api-error.js';
+import { SMTP_MAILER, type SendMail } from '../mail/smtp.module.js';
 import type {
   ActiveUserDto,
   ConfirmationMethod,
@@ -13,7 +13,7 @@ import type {
   ConfirmRegistrationDto,
   RegisterDto,
   ResendRegistrationDto,
-} from './dto.js';
+} from './registration.dto.js';
 import { createRegistrationMailer, type ConfirmationEmail } from './registration-mail.js';
 import { CONFIRMATION_TTL_SECONDS, RESEND_DELAY_SECONDS } from './registration.constants.js';
 
@@ -29,7 +29,7 @@ export class RegistrationService {
 
   constructor(
     private readonly database: DatabaseService,
-    @Inject(appConfig.KEY) private readonly config: AppConfig,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SMTP_MAILER) sendMail: SendMail,
   ) {
     this.sendConfirmation = createRegistrationMailer(sendMail, config.publicBaseUrl);
@@ -38,7 +38,7 @@ export class RegistrationService {
   async register({ email, password }: RegisterDto, requestId: string): Promise<ActiveUserDto | ConfirmationRequiredDto> {
     const db = this.database.client;
     const id = randomUUID();
-    const confirmationMethod = this.config.confirmationMethod;
+    const confirmationMethod = this.config.registration.confirmationMethod;
     const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
     const challenge = confirmationMethod ? this.issueSecret(confirmationMethod) : null;
 
@@ -138,7 +138,7 @@ export class RegistrationService {
   }
 
   private hashSecret(secret: string, attemptId?: string) {
-    const hmac = createHmac('sha256', this.config.hmacKey);
+    const hmac = createHmac('sha256', this.config.registration.hmacKey);
     if (attemptId) hmac.update(`${attemptId}:`);
     return hmac.update(secret).digest();
   }

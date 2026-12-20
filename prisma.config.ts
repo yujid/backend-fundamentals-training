@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
 import { defineConfig } from 'prisma/config';
-import { databaseUrl } from './src/lib/database-url.ts';
+import { databaseUrl } from './src/database/database-url.ts';
 
 if (existsSync('.env')) loadEnvFile();
 
