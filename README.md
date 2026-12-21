@@ -1,6 +1,6 @@
-# Регистрация и аутентификация
+# Регистрация, аутентификация и авторизация
 
-Практические задания 1.1.0 и 1.1.1 на NestJS, Fastify и PostgreSQL. Для локальной разработки нужны Docker с Compose, Node.js 24 и OpenSSL.
+Практические задания 1.1.0, 1.1.1 и 2.1.2 на NestJS, Fastify и PostgreSQL. Для локальной разработки нужны Docker с Compose, Node.js 24 и OpenSSL.
 
 ## Запуск в Docker
 
@@ -51,7 +51,8 @@ npm run start:dev
 
 - `src/modules/users` содержит сущность пользователя и экспортирует репозиторий TypeORM.
 - `src/modules/registration` отвечает за создание и активацию аккаунта, повторную отправку письма.
-- `src/modules/auth` отвечает за вход, подтверждение входа, JWT, cookies, аудит и `AccessGuard`.
+- `src/modules/auth` отвечает за вход, подтверждение входа, JWT, cookies и аудит.
+- `src/modules/authorization` проверяет доступ к операциям и читает политику RBAC из PostgreSQL.
 - `src/core` содержит настройки Joi, подключение TypeORM, SMTP, проверку готовности и общие компоненты HTTP. DTO проверяет Nest `ValidationPipe`. Fastify проверяет origin, HTTPS и лимиты по IP до разбора тела запроса. Размер тела ограничен 8 КиБ.
 - `src/database` содержит конфигурацию TypeORM CLI и миграции. Сущности лежат рядом с кодом своих модулей. Для транзакций используется `@Transactional()`.
 - `src/assets` содержит две страницы подтверждения по ссылке. Nest CLI копирует их при сборке.
@@ -114,4 +115,18 @@ curl -i --cacert .local-tls/localhost.crt -c .local-tls/cookies.txt \
   -d '{"email":"learner+demo@example.com","password":"пример123"}'
 ```
 
-Для подтверждения входа через Mailpit выставьте `LOGIN_EMAIL_CONFIRMATION_ENABLED=true` и выберите `otp` или `magic_link` в `LOGIN_EMAIL_CONFIRMATION_METHOD`. Настройки подтверждения регистрации и входа независимы. Доступ защищённых обработчиков проверяет `AccessGuard`, который передаёт обработчику `request.userId`. Лимиты входа и refresh действуют в пределах процесса.
+Для подтверждения входа через Mailpit выставьте `LOGIN_EMAIL_CONFIRMATION_ENABLED=true` и выберите `otp` или `magic_link` в `LOGIN_EMAIL_CONFIRMATION_METHOD`. Настройки подтверждения регистрации и входа независимы. Лимиты входа и refresh действуют в пределах процесса.
+
+## Авторизация
+
+У каждой операции должен быть один декоратор `@Access`. Fastify проверяет доступ до разбора тела запроса.
+
+- `@Access({ public: true })` пропускает проверку access-cookie и прав.
+- `@Access({ permission: 'users', action: 'read' })` требует активного пользователя и права `users@read`. Обработчик получает `request.userId`. После загрузки ресурса он может вызвать `authorization.requireOwner(request, resource.ownerId)`.
+- `@Access({ receipt: 'Deletion-Receipt', permission: 'users', action: 'delete' })` передаёт проверку квитанции обработчику, если заголовок есть. Без заголовка проверяется право `users@delete`.
+
+Отсутствующая или недействительная сессия даёт `401`, отказ в доступе — `403`. При ошибке конфигурации или недоступности данных для проверки сервер отвечает `503`. Версия политики сверяется при каждом решении, поэтому изменение прав действует без нового JWT.
+
+**Для задания 2.1.2 схема БД не меняется.** Пока нет таблиц RBAC из 2.1.3, `GET /health/ready` возвращает `503 authorization_unavailable`. Регистрация, вход и `GET /health` продолжают работать. Защищённые маршруты и таблицы с тестовыми правами есть только в e2e-тестах. Для проверки запустите `npm run test:e2e -- authorization`.
+
+Для защищённых запросов браузера создайте один экземпляр `createProtectedFetch(apiOrigin, ui)` из `src/client/protected-fetch.ts`. При `401 invalid_session` параллельные запросы ждут один refresh и после успеха повторяются по одному разу. В `ui.onSessionExpired` клиент очищает состояние и показывает вход, в `ui.onUnavailable` предлагает повторить позже.

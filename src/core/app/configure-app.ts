@@ -10,6 +10,7 @@ import compression from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
 import { ConfigService } from '@/core/config/config.service';
 import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
+import { configureCors } from '@/core/http/cors';
 import { RequestHooks } from '@/core/http/request-hooks';
 import { bodyValidation } from '@/core/http/confirmation.pipe';
 
@@ -32,38 +33,42 @@ export function createAdapter() {
 
 export async function configureApp(app: NestFastifyApplication) {
   const config = app.get(ConfigService);
+
   await app.register(compression);
   await app.register(fastifyCookie, { secret: config.get('COOKIE_SECRET') });
+
   app.useGlobalPipes(new ValidationPipe(bodyValidation));
   app.useGlobalFilters(new HttpExceptionFilter());
+
   const origin = config.get('CORS_ORIGIN');
-  if (origin)
-    app.enableCors({
-      origin,
-      methods: ['GET', 'POST'],
-      credentials: true,
-      allowedHeaders: ['Content-Type', 'X-CSRF-Protection'],
-    });
+  if (origin) configureCors(app, origin);
+
   app.get(RequestHooks).register(app.getHttpAdapter().getInstance());
 
   const api = new DocumentBuilder()
-    .setTitle('Registration and authentication API')
+    .setTitle('Registration, authentication and authorization API')
     .setVersion('1.0')
     .setOpenAPIVersion('3.1.0')
+    .addCookieAuth(
+      'access_token',
+      { type: 'apiKey', in: 'cookie' },
+      'access_token',
+    )
     .addCookieAuth(
       'refresh_token',
       { type: 'apiKey', in: 'cookie' },
       'refresh_token',
     )
     .build();
-  SwaggerModule.setup(
-    'docs',
-    app,
-    () => SwaggerModule.createDocument(app, api),
-    {
-      ui: false,
-      raw: ['json'],
-      jsonDocumentUrl: '/openapi.json',
-    },
-  );
+
+  const document = SwaggerModule.createDocument(app, api);
+
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .get(
+      '/openapi.json',
+      { config: { access: { public: true } } },
+      () => document,
+    );
 }

@@ -14,6 +14,7 @@ import {
   wrongCode,
   type ApiResponse,
 } from './create-test-app';
+import { assignRole } from './rbac-fixture';
 
 const email = 'user@example.test';
 const password = '  пароль12  ';
@@ -31,6 +32,7 @@ async function start(method?: ConfirmationMethod, origin?: string) {
   });
   const id = randomUUID();
   await api.users.insert({ id, email, passwordHash, status: 'active' });
+  await assignRole(api.db, id, 1);
   const login = (payload = credentials, headers?: Record<string, string>) =>
     api.request('/auth/login', { payload, headers });
   const confirm = (payload: unknown) =>
@@ -159,12 +161,14 @@ it('validates JWT type, key, audience and timestamps with 30 seconds of toleranc
     exp = now + 120,
     iat = now,
     aud = 'test-audience',
+    issuer = 'test-issuer',
+    sub = api.id as string,
     use = 'access',
   } = {}) =>
     new SignJWT({ token_use: use })
       .setProtectedHeader({ alg: 'HS256' })
-      .setSubject(api.id)
-      .setIssuer('test-issuer')
+      .setSubject(sub)
+      .setIssuer(issuer)
       .setAudience(aud)
       .setIssuedAt(iat)
       .setExpirationTime(exp)
@@ -174,6 +178,8 @@ it('validates JWT type, key, audience and timestamps with 30 seconds of toleranc
     await sign({ key: api.config.get('JWT_REFRESH_SECRET') }),
     await sign({ use: 'refresh' }),
     await sign({ aud: 'foreign' }),
+    await sign({ issuer: 'foreign' }),
+    await sign({ sub: '' }),
     await sign({ iat: now - 90, exp: now - 31 }),
     await sign({ iat: now + 60 }),
   ];

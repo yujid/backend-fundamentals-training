@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SmtpModule } from '@/core/mail/smtp.module';
 import { UsersModule } from '@/modules/users/users.module';
-import { AccessGuard } from './access.guard';
 import { AuthAuditService } from './auth-audit.service';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { AuthController } from './auth.controller';
@@ -24,8 +23,7 @@ import { SessionTokenService } from './session-token.service';
     LoginChallengeService,
     AuthAuditService,
     AuthRateLimitService,
-    AccessGuard,
   ],
-  exports: [AccessGuard, AuthService, AuthAuditService],
+  exports: [AuthService, AuthAuditService],
 })
 export class AuthModule {}

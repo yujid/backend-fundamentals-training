@@ -1,13 +1,19 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@/core/config/config.service';
+import { AuthorizationService } from '@/modules/authorization/authorization.service';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
+
+jest.mock('@/modules/authorization/authorization.service', () => ({
+  AuthorizationService: class {},
+}));
 
 it.each([true, false])('respects HEALTH_CHECK_ENABLED=%s', async (enabled) => {
   const health = { checkHealth: jest.fn(), getEmptyResponse: jest.fn() };
   const module = await Test.createTestingModule({
     controllers: [HealthController],
     providers: [
+      { provide: AuthorizationService, useValue: {} },
       { provide: HealthService, useValue: health },
       { provide: ConfigService, useValue: { get: () => enabled } },
     ],
