@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Run npm run env:init}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run npm run env:init}
+      POSTGRES_DB: ${POSTGRES_DB:?Run npm run env:init}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${PORT}:${PORT}"
+    volumes:
+      - ./.local-tls:/app/.local-tls:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          NODE_EXTRA_CA_CERTS=$$HTTPS_CERT_PATH node -e
+          "const protocol = process.env.HTTPS_CERT_PATH ? 'https' : 'http';
+          fetch(protocol + '://127.0.0.1:' + process.env.PORT + '/health')
+          .then(res => process.exit(res.ok ? 0 : 1))"
+      interval: 10s
+      start_period: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
