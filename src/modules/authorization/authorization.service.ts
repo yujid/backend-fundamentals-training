@@ -79,8 +79,36 @@ export class AuthorizationService {
 
     this.checkOrigin(request);
 
+    await this.checkPermission(request, request.userId, permission, action);
+
+    if (request.routeOptions.config.profileRead) {
+      const { userId } = request.params as { userId: string };
+
+      if (userId !== request.userId) {
+        await this.checkPermission(
+          request,
+          request.userId,
+          permission,
+          'read_any',
+        );
+      }
+
+      request.profileTargetId = userId;
+    }
+
+    this.audit(request, 'allowed');
+  }
+
+  private async checkPermission(
+    request: FastifyRequest,
+    userId: string,
+    permission: string,
+    action: string,
+  ) {
+    request.checkedAction = action;
+
     const decision = await this.rbac
-      .authorize(request.userId, permission, action)
+      .authorize(userId, permission, action)
       .catch((error) => {
         return this.unavailable(
           request,
@@ -90,11 +118,14 @@ export class AuthorizationService {
         );
       });
 
+    // Never combine permissions from two different policy versions.
+    if (request.policyVersion && request.policyVersion !== decision.version) {
+      this.unavailable(request, 'rbac_version');
+    }
+
     request.policyVersion = decision.version;
 
     if (!decision.allowed) this.deny(request, 'permission_denied');
-
-    this.audit(request, 'allowed');
   }
 
   requireOwner(request: AuthenticatedRequest, ownerId: string) {
@@ -143,7 +174,7 @@ export class AuthorizationService {
       actorUserId: request.userId,
       operation: request.method + ' ' + request.routeOptions.url,
       permission,
-      action,
+      action: request.checkedAction ?? action,
       version: request.policyVersion,
       result,
       dependency,

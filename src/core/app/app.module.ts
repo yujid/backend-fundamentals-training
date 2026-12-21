@@ -7,6 +7,7 @@ import { ThrottlerModule } from '@/core/throttler/throttler.module';
 import { AuthorizationModule } from '@/modules/authorization/authorization.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { RegistrationModule } from '@/modules/registration/registration.module';
+import { UsersModule } from '@/modules/users/users.module';
 
 @Module({
   providers: [RequestHooks],
@@ -15,6 +16,7 @@ import { RegistrationModule } from '@/modules/registration/registration.module';
     DatabaseModule,
     HealthModule,
     ThrottlerModule,
+    UsersModule,
     RegistrationModule,
     AuthModule,
     AuthorizationModule,

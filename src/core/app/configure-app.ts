@@ -19,6 +19,8 @@ export function createAdapter() {
   return new FastifyAdapter({
     trustProxy: TRUST_PROXY || false,
     bodyLimit: 8192,
+    // Let route validation handle IDs longer than Fastify's 100-character default.
+    routerOptions: { maxParamLength: 8192 },
     requestIdHeader: false,
     genReqId: () => randomUUID(),
     https:
@@ -46,7 +48,7 @@ export async function configureApp(app: NestFastifyApplication) {
   app.get(RequestHooks).register(app.getHttpAdapter().getInstance());
 
   const api = new DocumentBuilder()
-    .setTitle('Registration, authentication and authorization API')
+    .setTitle('Registration, authentication, authorization and user profiles')
     .setVersion('1.0')
     .setOpenAPIVersion('3.1.0')
     .addCookieAuth(

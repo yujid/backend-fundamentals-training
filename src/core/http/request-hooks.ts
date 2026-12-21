@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ConfigService } from '@/core/config/config.service';
 import { AuthAuditService } from '@/modules/auth/auth-audit.service';
 import { AuthorizationService } from '@/modules/authorization/authorization.service';
+import { profileIdPattern } from '@/modules/users/user-profile.dto';
 import { ApiError } from './api-error';
 
 @Injectable()
@@ -32,9 +33,27 @@ export class RequestHooks {
     server.addHook('onRequest', async (request, reply) => {
       if (!request.routeOptions.url) return;
 
+      const { auth, registration, profileRead } = request.routeOptions.config;
+
+      if (profileRead) {
+        const { userId } = request.params as { userId: string };
+
+        if (!profileIdPattern.test(userId))
+          throw new ApiError(400, 'invalid_user_id');
+      }
+
       await this.authorization.authorize(request);
 
-      const { auth, registration } = request.routeOptions.config;
+      if (profileRead && request.userId) {
+        const self = request.profileTargetId === request.userId;
+
+        await this.limit(
+          request,
+          self ? 'profile_self' : 'profile_foreign',
+          self ? 120 : 60,
+          request.userId,
+        );
+      }
 
       if (auth) {
         reply.header('Cache-Control', 'no-store');
@@ -64,7 +83,26 @@ export class RequestHooks {
     });
 
     server.addHook('onResponse', (request, reply, done) => {
-      const { auth, registration, rbac } = request.routeOptions.config;
+      const { auth, registration, rbac, profileRead } =
+        request.routeOptions.config;
+
+      if (profileRead) {
+        const { userId } = request.params as { userId: string };
+        const actor = request.userId ?? request.authAudit?.userId;
+
+        this.audit.write({
+          event: 'profile_read',
+          requestId: request.id,
+          actorUserId: actor,
+          operation: request.method + ' ' + request.routeOptions.url,
+          scope: actor ? (actor === userId ? 'self' : 'foreign') : undefined,
+          targetUserId: request.profileTargetId,
+          action: request.checkedAction,
+          result: reply.statusCode,
+          reason: request.photoError,
+          durationMs: reply.elapsedTime,
+        });
+      }
 
       if (rbac) {
         const params = request.params as Record<string, string>;
@@ -101,10 +139,15 @@ export class RequestHooks {
     });
   }
 
-  private async limit(request: FastifyRequest, operation: string, max: number) {
+  private async limit(
+    request: FastifyRequest,
+    operation: string,
+    max: number,
+    subject = request.ip,
+  ) {
     // Zero block duration lets the oldest request expire from the sliding window.
     const { isBlocked, timeToBlockExpire } = await this.limits.increment(
-      operation + ':' + request.ip,
+      operation + ':' + subject,
       60_000,
       max,
       0,
@@ -112,7 +155,11 @@ export class RequestHooks {
     );
     if (isBlocked) {
       this.logger.warn({
-        event: operation + '_ip_limit',
+        event:
+          operation +
+          (request.routeOptions.config.profileRead
+            ? '_user_limit'
+            : '_ip_limit'),
         result: 'limited',
         requestId: request.id,
       });

@@ -64,6 +64,9 @@ it.each([
   ['REGISTRATION_EMAIL_CONFIRMATION_METHOD', 'sms'],
   ['PUBLIC_BASE_URL', 'https://api.example.test/path'],
   ['CORS_ORIGIN', 'ftp://app.example.test'],
+  ['PUBLIC_API_BASE_URL', 'http://api.example.test'],
+  ['PUBLIC_API_BASE_URL', 'https://api.example.test/?q=1'],
+  ['PUBLIC_API_BASE_URL', 'https://user:pass@api.example.test'],
   ['REGISTRATION_HMAC_KEY', undefined],
   ['REGISTRATION_HMAC_KEY', 'short-key'],
   ['REGISTRATION_HMAC_KEY', env.REGISTRATION_HMAC_KEY + '='],
@@ -80,6 +83,10 @@ it.each([
 ] as const)('rejects invalid %s (case %#)', (name, value) => {
   expect(() => validateConfig({ ...env, [name]: value })).toThrow(name);
 });
+it('requires object storage in production', () => {
+  expect(() => load({ NODE_ENV: 'production' })).toThrow('PHOTO_S3_BUCKET');
+});
+
 it('reports invalid field names without leaking input values', () => {
   const check = () =>
     load({ REGISTRATION_HMAC_KEY: 'invalid-local-key', PORT: 'wrong' });

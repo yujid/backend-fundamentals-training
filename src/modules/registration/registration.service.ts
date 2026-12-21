@@ -86,7 +86,10 @@ export class RegistrationService {
   }
 
   @Transactional()
-  private async createAccount(user: User, challenge: IssuedSecret | null) {
+  private async createAccount(
+    user: Pick<User, 'id' | 'email' | 'passwordHash' | 'status'>,
+    challenge: IssuedSecret | null,
+  ) {
     await this.users.insert(user);
 
     if (!challenge) return this.policy.assignDefaultRole(user.id);
