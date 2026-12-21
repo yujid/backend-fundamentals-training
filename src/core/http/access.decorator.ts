@@ -13,6 +13,7 @@ export interface AccessRule {
 declare module 'fastify' {
   interface FastifyContextConfig {
     access?: AccessRule;
+    rbac?: 'role' | 'permission' | 'grant' | 'user';
     auth?: 'login' | 'confirm' | 'resend' | 'refresh' | 'logout';
     registration?: 'register' | 'confirm' | 'resend';
   }
@@ -20,12 +21,13 @@ declare module 'fastify' {
   interface FastifyRequest {
     userId?: string;
     policyVersion?: string;
+    rbacEntityId?: string;
   }
 }
 
 export type AuthenticatedRequest = FastifyRequest & { userId: string };
 
-const namePattern = /^[a-z][a-z0-9._-]{0,63}$/;
+export const accessNamePattern = /^[a-z][a-z0-9._-]{0,63}$/;
 
 export function validRule(rule?: AccessRule): boolean {
   if (!rule) return false;
@@ -46,17 +48,18 @@ export function validRule(rule?: AccessRule): boolean {
   return (
     !!permission &&
     !!action &&
-    namePattern.test(permission) &&
-    namePattern.test(action)
+    accessNamePattern.test(permission) &&
+    accessNamePattern.test(action)
   );
 }
 
 type RouteAccess = AccessRule &
-  Pick<FastifyContextConfig, 'auth' | 'registration'>;
+  Pick<FastifyContextConfig, 'auth' | 'registration' | 'rbac'>;
 
 export function Access({
   auth,
   registration,
+  rbac,
   ...rule
 }: RouteAccess): MethodDecorator {
   const access = {
@@ -67,7 +70,7 @@ export function Access({
   };
 
   return (target, key, descriptor) => {
-    const config = RouteConfig({ auth, registration, access });
+    const config = RouteConfig({ auth, registration, rbac, access });
 
     // Multiple declarations on one method must not silently overwrite each other.
     if (Reflect.hasMetadata(config.KEY, descriptor.value as object)) {

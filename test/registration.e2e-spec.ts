@@ -15,11 +15,15 @@ const email = 'user@example.test';
 const password = '  пароль12  ';
 
 async function start(method?: ConfirmationMethod, limit = 10) {
-  const api = await createTestApp({
-    REGISTRATION_EMAIL_CONFIRMATION_ENABLED: !!method,
-    REGISTRATION_EMAIL_CONFIRMATION_METHOD: method ?? 'otp',
-    REGISTRATION_RATE_LIMIT: limit,
-  });
+  const api = await createTestApp(
+    {
+      REGISTRATION_EMAIL_CONFIRMATION_ENABLED: !!method,
+      REGISTRATION_EMAIL_CONFIRMATION_METHOD: method ?? 'otp',
+      REGISTRATION_RATE_LIMIT: limit,
+    },
+    [],
+    false,
+  );
   const register = (address = email, value: unknown = password) =>
     api.request('/auth/register', {
       payload: { email: address, password: value },

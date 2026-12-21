@@ -35,6 +35,7 @@ export interface Config {
   AUTH_AUDIT_HMAC_KEY: string;
   JWT_ISSUER: string;
   JWT_AUDIENCE: string;
+  RBAC_BOOTSTRAP_ADMIN_USER_ID?: string;
 
   SMTP_HOST: string;
   SMTP_PORT: number;

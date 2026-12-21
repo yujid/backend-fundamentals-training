@@ -74,6 +74,7 @@ it.each([
   ['LOGIN_CHALLENGE_HMAC_KEY', 'short'],
   ['LOGIN_CHALLENGE_HMAC_KEY', env.REGISTRATION_HMAC_KEY],
   ['AUTH_AUDIT_HMAC_KEY', env.LOGIN_CHALLENGE_HMAC_KEY],
+  ['RBAC_BOOTSTRAP_ADMIN_USER_ID', 'invalid'],
   ['JWT_ISSUER', ''],
   ['JWT_AUDIENCE', undefined],
 ] as const)('rejects invalid %s (case %#)', (name, value) => {

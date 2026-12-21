@@ -1,6 +1,6 @@
 # Health Module
 
-Docker uses `GET /health` to check the running API. The separate `GET /health/ready` probe checks the identity tables, route declarations, audit availability and current RBAC policy. It returns 503 while the RBAC tables from task 2.1.3 are missing.
+Docker uses `GET /health` to check the running API. The separate `GET /health/ready` probe checks the identity tables, route declarations, audit availability and current RBAC policy. It returns 503 until the first RBAC bootstrap succeeds or whenever the current policy cannot be loaded. See the project README for the initial administrator setup.
 
 ## Enable / Disable
 

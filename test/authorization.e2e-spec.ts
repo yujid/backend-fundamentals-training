@@ -17,9 +17,10 @@ import {
 } from '@/core/http/access.decorator';
 import { ApiError } from '@/core/http/api-error';
 import { AuthorizationService } from '@/modules/authorization/authorization.service';
-import { RbacService } from '@/modules/authorization/rbac.service';
+import { RbacPolicyService } from '@/modules/rbac/rbac-policy.service';
+import { RbacService } from '@/modules/rbac/rbac.service';
 import { createTestApp } from './create-test-app';
-import { assignRole, createPolicy } from './rbac-fixture';
+import { assignRole, bootstrapId, insertAdmin } from './rbac-fixture';
 
 const frontend = 'https://app.example.test';
 const actor = randomUUID();
@@ -110,7 +111,7 @@ afterEach(() => jest.restoreAllMocks());
 
 async function start(origin?: string, withPolicy = true) {
   const api = await createTestApp(
-    { CORS_ORIGIN: origin },
+    { CORS_ORIGIN: origin, RBAC_BOOTSTRAP_ADMIN_USER_ID: bootstrapId },
     [DocumentsController],
     withPolicy,
   );
@@ -187,7 +188,7 @@ it('ignores client roles, checks the resource only after permission and reloads 
   expect((await api.read('missing')).status).toBe(403);
   expect(lookup).not.toHaveBeenCalled();
 
-  await assignRole(api.db, actor, 1);
+  await assignRole(api.db, actor, 'user');
   const allowed = await api.read();
 
   expect(allowed.status).toBe(200);
@@ -199,9 +200,10 @@ it('ignores client roles, checks the resource only after permission and reloads 
   expect(forbidden.status).toBe(403);
   expect(forbidden.json()).toEqual({ code: 'ownership_denied' });
 
-  await api.db.query(
-    'DELETE FROM user_roles; UPDATE rbac_policy_state SET version=version+1',
-  );
+  await api.db.transaction(async (manager) => {
+    await manager.query('DELETE FROM user_roles WHERE user_id = $1', [actor]);
+    await manager.query('UPDATE rbac_policy_state SET version=version+1');
+  });
 
   expect((await api.read()).status).toBe(403);
   expect(lookup).toHaveBeenCalledTimes(3);
@@ -227,10 +229,9 @@ it('uses only the declared receipt header, otherwise requires the exact action',
   expect((await api.get(url, {})).status).toBe(401);
   expect(authorize).not.toHaveBeenCalled();
 
-  await assignRole(api.db, actor, 1);
   expect((await api.get(url)).status).toBe(403);
 
-  await assignRole(api.db, actor, 2);
+  await assignRole(api.db, actor, 'user');
   expect((await api.get(url)).json()).toEqual({ via: 'role' });
   expect((await api.get('/documents/mine/unknown')).status).toBe(403);
 });
@@ -278,7 +279,7 @@ it('checks session, then CSRF, then permission, and preserves business errors', 
   });
   expect(authorize).toHaveBeenCalledWith(actor, 'users', 'read');
 
-  await assignRole(api.db, actor, 1);
+  await assignRole(api.db, actor, 'user');
   expect((await patch(correct, '{')).status).toBe(400);
 
   const result = await patch(correct);
@@ -330,14 +331,16 @@ it('fails closed until the initial policy is available, then recovers', async ()
   expect(result.json()).toEqual({ code: 'authorization_unavailable' });
   expect(lookup).not.toHaveBeenCalled();
 
-  await createPolicy(api.db);
+  await insertAdmin(api.db);
+  await api.app.get(RbacPolicyService).bootstrap();
+
   expect((await api.ready()).status).toBe(200);
-  expect((await api.read()).status).toBe(403);
+  expect((await api.read()).status).toBe(200);
 });
 
 it('never reuses old grants when the version or refreshed snapshot cannot be read', async () => {
   const api = await start();
-  await assignRole(api.db, actor, 1);
+  await assignRole(api.db, actor, 'user');
   expect((await api.read()).status).toBe(200);
 
   await api.db.query('ALTER TABLE rbac_policy_state RENAME TO offline_state');
@@ -405,7 +408,7 @@ it('audits the server operation and decision without resource data or cookies', 
   const api = await start();
   const log = jest.spyOn(Logger.prototype, 'log');
 
-  await assignRole(api.db, actor, 1);
+  await assignRole(api.db, actor, 'user');
   await api.read('private-document');
 
   expect(log).toHaveBeenCalledWith({
@@ -426,12 +429,12 @@ it('audits the server operation and decision without resource data or cookies', 
 
 it('does not repeat or deny the operation when the audit sink fails', async () => {
   const api = await start();
-  await assignRole(api.db, actor, 1);
+  await assignRole(api.db, actor, 'user');
 
   const fallback = jest
     .spyOn(console, 'error')
     .mockImplementation(() => undefined);
-  jest.spyOn(Logger.prototype, 'log').mockImplementationOnce(() => {
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => {
     throw new Error('audit offline');
   });
 

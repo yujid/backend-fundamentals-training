@@ -12,7 +12,7 @@ import {
   AuthAuditService,
 } from '@/modules/auth/auth-audit.service';
 import { AuthService } from '@/modules/auth/auth.service';
-import { PolicyUnavailable, RbacService } from './rbac.service';
+import { PolicyUnavailable, RbacService } from '@/modules/rbac/rbac.service';
 
 @Injectable()
 export class AuthorizationService {

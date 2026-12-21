@@ -22,7 +22,7 @@ import { AuthorizationModule } from '@/modules/authorization/authorization.modul
 import { LoginChallenge } from '@/modules/auth/login-challenge.entity';
 import { RegistrationChallenge } from '@/modules/registration/registration-challenge.entity';
 import { User } from '@/modules/users/user.entity';
-import { createPolicy } from './rbac-fixture';
+import { bootstrapId, insertAdmin } from './rbac-fixture';
 
 @Controller()
 class ProtectedController {
@@ -58,7 +58,7 @@ afterAll(async () => {
 });
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'OPTIONS' | 'PATCH' | 'HEAD' | 'DELETE';
+  method?: 'GET' | 'POST' | 'OPTIONS' | 'PUT' | 'PATCH' | 'HEAD' | 'DELETE';
   headers?: Record<string, string>;
   payload?: unknown;
   rawBody?: string;
@@ -78,6 +78,7 @@ export async function createTestApp(
   database = name;
   const settings = validateConfig({
     ...process.env,
+    RBAC_BOOTSTRAP_ADMIN_USER_ID: withPolicy ? bootstrapId : undefined,
     ...overrides,
     POSTGRES_DB: name,
   });
@@ -108,7 +109,9 @@ export async function createTestApp(
   await configureApp(server);
   const db = server.get(DataSource);
   expect(db.options.database).toBe(name);
-  if (withPolicy) await createPolicy(db);
+
+  if (withPolicy) await insertAdmin(db);
+
   await server.init();
 
   async function request(url: string, options: RequestOptions = {}) {

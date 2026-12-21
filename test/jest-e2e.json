@@ -13,6 +13,7 @@
         "tsconfig": {
           "allowJs": true,
           "module": "CommonJS",
+          "esModuleInterop": true,
           "moduleResolution": "node",
           "resolvePackageJsonExports": false
         }

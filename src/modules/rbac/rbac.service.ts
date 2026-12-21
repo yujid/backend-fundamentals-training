@@ -1,6 +1,8 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ApiError } from '@/core/http/api-error';
+import { AuthAuditService } from '@/modules/auth/auth-audit.service';
+import { RbacPolicyService } from './rbac-policy.service';
 
 type Snapshot = { version: string; rights: Map<string, Set<string>> };
 
@@ -19,16 +21,20 @@ export class PolicyUnavailable extends ApiError {
 
 @Injectable()
 export class RbacService implements OnModuleInit {
-  private readonly logger = new Logger(RbacService.name);
   private snapshot?: Snapshot;
 
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly audit: AuthAuditService,
+    private readonly policy: RbacPolicyService,
+  ) {}
 
   async onModuleInit() {
     try {
+      await this.policy.bootstrap();
       await this.current();
     } catch (error) {
-      this.logger.error({
+      this.audit.write({
         event: 'authorization_startup',
         dependency:
           error instanceof PolicyUnavailable
@@ -64,9 +70,11 @@ export class RbacService implements OnModuleInit {
 
       version = rows[0].version;
     } catch {
+      this.audit.write({ event: 'rbac_version', result: 'unavailable' });
       throw new PolicyUnavailable('rbac_version');
     }
 
+    if (version === '0') throw new PolicyUnavailable('rbac_snapshot');
     if (this.snapshot?.version === version) return this.snapshot;
 
     const previous = this.snapshot;
@@ -85,11 +93,22 @@ export class RbacService implements OnModuleInit {
       if (
         !this.snapshot ||
         BigInt(snapshot.version) > BigInt(this.snapshot.version)
-      )
+      ) {
         this.snapshot = snapshot;
+        this.audit.write({
+          event: 'rbac_snapshot',
+          version: snapshot.version,
+          result: 'loaded',
+        });
+      }
 
       return this.snapshot;
     } catch {
+      this.audit.write({
+        event: 'rbac_snapshot',
+        version,
+        result: 'unavailable',
+      });
       throw new PolicyUnavailable('rbac_snapshot');
     }
   }
@@ -111,6 +130,15 @@ export class RbacService implements OnModuleInit {
           WHERE ga.grant_id = g.id AND ga.permission_action_id = a.id
         )
       ) rights ON true
+      -- Explicit grants need at least one action from their own permission.
+      WHERE NOT EXISTS (
+        SELECT 1 FROM grants g
+        LEFT JOIN grant_actions ga ON ga.grant_id = g.id
+        LEFT JOIN permission_actions a ON a.id = ga.permission_action_id
+        WHERE (g.all_actions AND ga.grant_id IS NOT NULL)
+          OR (NOT g.all_actions AND ga.grant_id IS NULL)
+          OR a.permission_id <> g.permission_id
+      )
     `);
 
     const version = rows[0]?.version;
