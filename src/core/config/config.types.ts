@@ -18,6 +18,8 @@ export interface Config {
   POSTGRES_MIGRATIONS_RUN: boolean;
 
   PUBLIC_BASE_URL: string;
+  PUBLIC_API_BASE_URL: string;
+  PHOTO_S3_BUCKET?: string;
   CORS_ORIGIN?: string;
   HTTPS_CERT_PATH?: string;
   HTTPS_KEY_PATH?: string;

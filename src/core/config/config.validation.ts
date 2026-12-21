@@ -50,6 +50,26 @@ export const configValidationSchema = Joi.object<Config>({
   POSTGRES_MIGRATIONS_RUN: flag,
 
   PUBLIC_BASE_URL: origin,
+  PUBLIC_API_BASE_URL: Joi.string().custom((value: string, helpers) => {
+    const url = URL.parse(value);
+
+    if (
+      !url ||
+      url.protocol !== 'https:' ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    ) {
+      return helpers.error('any.invalid');
+    }
+
+    return url.href.replace(/\/+$/, '');
+  }),
+  PHOTO_S3_BUCKET: Joi.string()
+    .trim()
+    .empty('')
+    .when('NODE_ENV', { is: 'production', then: Joi.required() }),
   CORS_ORIGIN: origin.empty(''),
   HTTPS_CERT_PATH: Joi.string(),
   HTTPS_KEY_PATH: Joi.string(),
@@ -100,6 +120,10 @@ export function validateConfig(env: Record<string, unknown>): Config {
   ).origin;
   if (tls && !value.PUBLIC_BASE_URL.startsWith('https:'))
     throw new Error('PUBLIC_BASE_URL must use HTTPS');
+
+  value.PUBLIC_API_BASE_URL ??= value.PUBLIC_BASE_URL.startsWith('https:')
+    ? value.PUBLIC_BASE_URL
+    : `https://localhost:${value.PORT}`;
 
   const keys = new Set([value.REGISTRATION_HMAC_KEY]);
   const registration = Buffer.from(value.REGISTRATION_HMAC_KEY, 'base64url');

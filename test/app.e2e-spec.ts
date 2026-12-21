@@ -1,7 +1,7 @@
 import { expect } from '@jest/globals';
 import { createTestApp } from './create-test-app';
 
-it('checks migrated tables and serves OpenAPI for registration and login', async () => {
+it('checks migrated tables and serves the OpenAPI contract', async () => {
   const { request } = await createTestApp();
   const health = await request('/health', { method: 'GET' });
   expect(health.status).toBe(200);
@@ -15,6 +15,18 @@ it('checks migrated tables and serves OpenAPI for registration and login', async
   expect(api).toMatchObject({
     openapi: '3.1.0',
     paths: {
+      '/users/{userId}': { get: { security: [{ access_token: [] }] } },
+      '/users/{userId}/photo': {
+        get: {
+          security: [{ access_token: [] }],
+          responses: {
+            200: {
+              content: { 'image/webp': { schema: { format: 'binary' } } },
+            },
+            503: { content: { 'application/json': expect.anything() } },
+          },
+        },
+      },
       '/auth/refresh': { post: { security: [{ refresh_token: [] }] } },
       '/admin/rbac/roles': {
         get: { security: [{ access_token: [] }] },

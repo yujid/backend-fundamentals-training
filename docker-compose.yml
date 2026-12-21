@@ -39,6 +39,7 @@ services:
       - "127.0.0.1:${PORT}:${PORT}"
     volumes:
       - ./.local-tls:/app/.local-tls:ro
+      - ./.local-photos:/app/.local-photos
     healthcheck:
       test:
         - CMD-SHELL

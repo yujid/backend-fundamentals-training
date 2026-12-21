@@ -4,6 +4,8 @@ const secret = () => randomBytes(32).toString('base64url');
 
 delete process.env.HTTPS_CERT_PATH;
 delete process.env.HTTPS_KEY_PATH;
+delete process.env.PHOTO_S3_BUCKET;
+delete process.env.PUBLIC_API_BASE_URL;
 delete process.env.SMTP_USER;
 delete process.env.SMTP_PASSWORD;
 Object.assign(process.env, {

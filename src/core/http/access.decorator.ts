@@ -13,6 +13,7 @@ export interface AccessRule {
 declare module 'fastify' {
   interface FastifyContextConfig {
     access?: AccessRule;
+    profileRead?: boolean;
     rbac?: 'role' | 'permission' | 'grant' | 'user';
     auth?: 'login' | 'confirm' | 'resend' | 'refresh' | 'logout';
     registration?: 'register' | 'confirm' | 'resend';
@@ -22,6 +23,9 @@ declare module 'fastify' {
     userId?: string;
     policyVersion?: string;
     rbacEntityId?: string;
+    checkedAction?: string;
+    profileTargetId?: string;
+    photoError?: 'object_missing' | 'storage_unavailable';
   }
 }
 
@@ -54,12 +58,13 @@ export function validRule(rule?: AccessRule): boolean {
 }
 
 type RouteAccess = AccessRule &
-  Pick<FastifyContextConfig, 'auth' | 'registration' | 'rbac'>;
+  Pick<FastifyContextConfig, 'auth' | 'registration' | 'rbac' | 'profileRead'>;
 
 export function Access({
   auth,
   registration,
   rbac,
+  profileRead,
   ...rule
 }: RouteAccess): MethodDecorator {
   const access = {
@@ -70,7 +75,13 @@ export function Access({
   };
 
   return (target, key, descriptor) => {
-    const config = RouteConfig({ auth, registration, rbac, access });
+    const config = RouteConfig({
+      auth,
+      registration,
+      rbac,
+      profileRead,
+      access,
+    });
 
     // Multiple declarations on one method must not silently overwrite each other.
     if (Reflect.hasMetadata(config.KEY, descriptor.value as object)) {

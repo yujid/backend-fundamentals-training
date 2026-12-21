@@ -24,7 +24,8 @@ export class HealthService {
         const postgres = this.indicators.check('postgres');
         try {
           await this.db.query(
-            'SELECT 1 FROM users, registration_challenges, login_challenges LIMIT 0',
+            `SELECT users.display_name, users.photo_key, users.created_at, users.updated_at
+             FROM users, registration_challenges, login_challenges LIMIT 0`,
           );
           return postgres.up();
         } catch {

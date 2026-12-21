@@ -135,6 +135,7 @@ export async function createTestApp(
       headers: result.headers,
       cookies: Array.isArray(cookies) ? cookies : [cookies],
       text: result.payload,
+      raw: result.rawPayload,
       json: <T = unknown>() => result.json<T>(),
     };
   }
