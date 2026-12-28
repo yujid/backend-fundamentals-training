@@ -39,6 +39,29 @@ export class MailService {
     return this.send({ to: email, subject: 'Подтверждение входа', text });
   }
 
+  emailChange({
+    email,
+    method,
+    secret,
+    userId,
+    challengeId,
+  }: ConfirmationEmail & { userId: string; challengeId: string }) {
+    const text =
+      method === 'otp'
+        ? 'Код подтверждения смены email: ' + secret
+        : 'Подтвердите смену email, войдя в свою учётную запись:\n' +
+          this.link(
+            '/users/' + userId + '/email-change/confirm',
+            challengeId + '.' + secret,
+          );
+
+    return this.send({
+      to: email,
+      subject: 'Подтверждение смены email',
+      text: text + '\nДействует 10 минут.',
+    });
+  }
+
   private link(path: string, token: string) {
     const url = new URL(path, this.config.get('PUBLIC_BASE_URL'));
     url.hash = 'token=' + token;

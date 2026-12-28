@@ -31,6 +31,8 @@ export interface Config {
   REGISTRATION_RATE_LIMIT: number;
   LOGIN_EMAIL_CONFIRMATION_ENABLED: boolean;
   LOGIN_EMAIL_CONFIRMATION_METHOD: ConfirmationMethod;
+  EMAIL_CHANGE_METHOD: ConfirmationMethod;
+  EMAIL_CHANGE_HMAC_KEY: string;
   JWT_ACCESS_SECRET: string;
   JWT_REFRESH_SECRET: string;
   LOGIN_CHALLENGE_HMAC_KEY: string;

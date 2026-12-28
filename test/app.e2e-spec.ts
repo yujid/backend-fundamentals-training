@@ -15,8 +15,24 @@ it('checks migrated tables and serves the OpenAPI contract', async () => {
   expect(api).toMatchObject({
     openapi: '3.1.0',
     paths: {
-      '/users/{userId}': { get: { security: [{ access_token: [] }] } },
+      '/users/{userId}': {
+        get: { security: [{ access_token: [] }] },
+        patch: { security: [{ access_token: [] }] },
+      },
+      '/users/{userId}/email-change': {
+        post: { responses: { 202: expect.anything(), 503: expect.anything() } },
+      },
+      '/users/{userId}/email-change/resend': {
+        post: { security: [{ access_token: [] }] },
+      },
       '/users/{userId}/photo': {
+        put: {
+          requestBody: {
+            content: { 'multipart/form-data': expect.anything() },
+          },
+          responses: { 413: expect.anything(), 415: expect.anything() },
+        },
+        delete: { responses: { 204: expect.anything() } },
         get: {
           security: [{ access_token: [] }],
           parameters: [
@@ -55,7 +71,11 @@ it('checks migrated tables and serves the OpenAPI contract', async () => {
       },
     },
   });
-  for (const path of ['/auth/register/confirm', '/auth/login/confirm']) {
+  for (const path of [
+    '/auth/register/confirm',
+    '/auth/login/confirm',
+    '/users/{userId}/email-change/confirm',
+  ]) {
     expect(api).toHaveProperty(
       [
         'paths',

@@ -4,7 +4,6 @@ import { AuditService } from '@/core/audit/audit.service';
 import { ConfigService } from '@/core/config/config.service';
 import { isValidRule, type AccessRule } from '@/core/http/access-rule';
 import { ApiError } from '@/core/http/api-error';
-import type { AuthenticatedRequest } from '@/core/http/decorators/access.decorator';
 import {
   PolicyUnavailable,
   RbacService,
@@ -83,7 +82,11 @@ export class AuthorizationService {
     if (rule.foreign) {
       const { userId: targetId } = request.params as { userId: string };
 
-      if (targetId !== request.userId) {
+      const adminField = request.profileFields?.some(
+        (field) => field === 'email' || field === 'status',
+      );
+
+      if (targetId !== request.userId || adminField) {
         await this.checkPermission(
           request,
           request.userId,
@@ -127,7 +130,7 @@ export class AuthorizationService {
     if (!decision.allowed) this.deny(request, 'permission_denied');
   }
 
-  requireOwner(request: AuthenticatedRequest, ownerId: string) {
+  requireOwner(request: FastifyRequest, ownerId: string) {
     if (!request.userId || request.userId !== ownerId)
       this.deny(request, 'ownership_denied');
   }

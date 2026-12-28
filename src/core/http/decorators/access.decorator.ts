@@ -18,6 +18,7 @@ declare module 'fastify' {
     rbacEntityId?: string;
     checkedAction?: string;
     targetUserId?: string;
+    profileFields?: string[];
     photoError?: 'object_missing' | 'storage_unavailable';
   }
 }

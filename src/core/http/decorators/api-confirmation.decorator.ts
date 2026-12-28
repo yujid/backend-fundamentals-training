@@ -1,15 +1,15 @@
 import { ApiBody } from '@nestjs/swagger';
 
-export function ApiConfirmation(token: RegExp) {
+export function ApiConfirmation(token: RegExp, id = 'attemptId') {
   return ApiBody({
     schema: {
       oneOf: [
         {
           type: 'object',
           additionalProperties: false,
-          required: ['attemptId', 'code'],
+          required: [id, 'code'],
           properties: {
-            attemptId: { type: 'string', format: 'uuid' },
+            [id]: { type: 'string', format: 'uuid' },
             code: { type: 'string', pattern: '^[0-9]{6}$' },
           },
         },

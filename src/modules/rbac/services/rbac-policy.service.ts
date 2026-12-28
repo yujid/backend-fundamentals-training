@@ -13,6 +13,7 @@ import { Permission } from '../entities/permission.entity';
 import { PolicyState } from '../entities/policy-state.entity';
 import { Role } from '../entities/role.entity';
 import { UserRole } from '../entities/user-role.entity';
+import { lockPolicy, requireAdmin } from '../management-policy';
 
 export interface PolicyChange {
   policyVersion?: string;
@@ -34,7 +35,7 @@ export class RbacPolicyService {
 
     if (!adminId) return;
 
-    const state = await this.lock();
+    const state = await lockPolicy(this.db.manager);
 
     if (state.version !== '0') return;
 
@@ -123,7 +124,7 @@ export class RbacPolicyService {
 
   // Runs inside the transaction that activates the account.
   async assignDefaultRole(userId: string) {
-    const state = await this.lock();
+    const state = await lockPolicy(this.db.manager);
 
     // Before bootstrap the first account can register, but has no permissions.
     if (state.version === '0') return;
@@ -146,12 +147,12 @@ export class RbacPolicyService {
     context: PolicyChange,
     write: () => Promise<T>,
   ): Promise<T> {
-    const state = await this.lock();
+    const state = await lockPolicy(this.db.manager);
 
     try {
       const result = await write();
 
-      await this.requireAdmin();
+      await requireAdmin(this.db.manager);
       context.policyVersion = await this.bumpVersion(state);
 
       if (result && 'id' in result) context.rbacEntityId = result.id;
@@ -167,18 +168,6 @@ export class RbacPolicyService {
     }
   }
 
-  // Serialize writers so two administrators cannot concurrently remove each other.
-  private async lock() {
-    const state = await this.db.manager.findOne(PolicyState, {
-      where: { id: 1 },
-      lock: { mode: 'pessimistic_write' },
-    });
-
-    if (!state) throw new ApiError(503, 'authorization_unavailable');
-
-    return state;
-  }
-
   private async bumpVersion(state: PolicyState) {
     const version = String(BigInt(state.version) + 1n);
 
@@ -189,23 +178,5 @@ export class RbacPolicyService {
     );
 
     return version;
-  }
-
-  private async requireAdmin() {
-    const admins = await this.db.query<{ user_id: string }[]>(`
-      SELECT ur.user_id
-      FROM user_roles ur
-      JOIN users u ON u.id = ur.user_id AND u.status = 'active'
-      JOIN grants g ON g.role_id = ur.role_id
-      JOIN permissions p ON p.id = g.permission_id AND p.name = 'rbac'
-      JOIN permission_actions a ON a.permission_id = p.id AND a.name = 'manage'
-      WHERE g.all_actions OR EXISTS (
-        SELECT 1 FROM grant_actions ga
-        WHERE ga.grant_id = g.id AND ga.permission_action_id = a.id
-      )
-      LIMIT 1
-    `);
-
-    if (!admins.length) throw new ApiError(409, 'last_rbac_admin');
   }
 }

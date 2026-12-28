@@ -25,7 +25,8 @@ export class HealthService {
         try {
           await this.db.query(
             `SELECT users.display_name, users.photo_key, users.created_at, users.updated_at
-             FROM users, registration_challenges, login_challenges LIMIT 0`,
+             FROM users, registration_challenges, login_challenges,
+                  email_change_challenges, storage_cleanup_jobs LIMIT 0`,
           );
           return postgres.up();
         } catch {

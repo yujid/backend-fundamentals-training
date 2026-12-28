@@ -17,7 +17,14 @@ it('streams local files, handles missing keys and stays within the photo directo
   const bytes = Buffer.from([0, 1, 255]);
 
   try {
-    await writeFile(join(directory, 'profile.webp'), bytes);
+    await storage.write('profile.webp', bytes);
+    const key = 'a'.repeat(32);
+    await storage.write(key, bytes);
+
+    const batches: string[][] = [];
+    for await (const batch of storage.listBefore(new Date(Date.now() + 1000)))
+      batches.push(batch);
+    expect(batches).toEqual([[key]]);
 
     const photo = await storage.read('profile.webp');
 

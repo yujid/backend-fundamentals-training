@@ -1,6 +1,13 @@
 import { once } from 'node:events';
 import { constants } from 'node:fs';
-import { open, unlink } from 'node:fs/promises';
+import {
+  mkdir,
+  opendir,
+  open,
+  stat,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { isNativeError } from 'node:util/types';
@@ -8,14 +15,21 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  paginateListObjectsV2,
+  PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+
+// Only uploads created by this application are eligible for orphan cleanup.
+const uploadKey = /^[0-9a-f]{32}$/;
 
 type StorageError = { status: 'not_found' | 'unavailable' };
 type PhotoResult = { status: 'found'; stream: Readable } | StorageError;
 type DeleteResult = { status: 'found' } | StorageError;
 
 export abstract class PhotoStorage {
+  abstract write(key: string, bytes: Buffer): Promise<void>;
+  abstract listBefore(date: Date): AsyncIterable<string[]>;
   abstract read(key: string): Promise<PhotoResult>;
   abstract delete(key: string): Promise<DeleteResult>;
 }
@@ -44,6 +58,31 @@ async function openPhoto(stream: Readable): Promise<PhotoResult> {
 
 export class LocalPhotoStorage implements PhotoStorage {
   constructor(private readonly directory: string) {}
+
+  async write(key: string, bytes: Buffer) {
+    await mkdir(this.directory, { recursive: true });
+    await writeFile(this.path(key), bytes, { flag: 'wx' });
+  }
+
+  async *listBefore(date: Date) {
+    await mkdir(this.directory, { recursive: true });
+    const directory = await opendir(this.directory);
+    let keys: string[] = [];
+
+    for await (const entry of directory) {
+      if (!entry.isFile() || !uploadKey.test(entry.name)) continue;
+
+      const file = await stat(this.path(entry.name));
+      if (file.mtime < date) keys.push(entry.name);
+
+      if (keys.length === 1000) {
+        yield keys;
+        keys = [];
+      }
+    }
+
+    if (keys.length) yield keys;
+  }
 
   private path(key: string) {
     if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(key))
@@ -81,6 +120,34 @@ export class S3PhotoStorage implements PhotoStorage {
     private readonly client: S3Client,
     private readonly bucket: string,
   ) {}
+
+  async write(key: string, bytes: Buffer) {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: bytes,
+        ContentType: 'image/webp',
+      }),
+    );
+  }
+
+  async *listBefore(date: Date) {
+    const pages = paginateListObjectsV2(
+      { client: this.client },
+      { Bucket: this.bucket },
+    );
+
+    for await (const page of pages) {
+      const keys: string[] = [];
+      for (const { Key, LastModified } of page.Contents ?? []) {
+        if (Key && uploadKey.test(Key) && LastModified && LastModified < date)
+          keys.push(Key);
+      }
+
+      if (keys.length) yield keys;
+    }
+  }
 
   async read(key: string): Promise<PhotoResult> {
     try {

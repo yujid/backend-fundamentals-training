@@ -1,10 +1,4 @@
-import {
-  createHmac,
-  randomBytes,
-  randomInt,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
@@ -12,6 +6,7 @@ import { Transactional } from 'typeorm-transactional';
 import { AuditService } from '@/core/audit/audit.service';
 import { ConfigService } from '@/core/config/config.service';
 import { ApiError } from '@/core/http/api-error';
+import { ChallengeSecret } from '@/core/mail/challenge-secret';
 import { MailService } from '@/core/mail/mail.service';
 import { UsersService } from '@/modules/users/services/users.service';
 import type { AuthAuditContext } from '../../shared/auth-context';
@@ -37,32 +32,18 @@ const exhausted = () => new ApiError(429, 'otp_attempts_exhausted');
 
 @Injectable()
 export class LoginChallengeService {
+  private readonly secrets: ChallengeSecret;
+
   constructor(
     private readonly users: UsersService,
     @InjectRepository(LoginChallenge)
     private readonly challenges: Repository<LoginChallenge>,
-    private readonly config: ConfigService,
+    config: ConfigService,
     private readonly mail: MailService,
     private readonly tokens: SessionTokenService,
     private readonly audit: AuditService,
-  ) {}
-
-  private hash(secret: string) {
-    return createHmac('sha256', this.config.get('LOGIN_CHALLENGE_HMAC_KEY'))
-      .update(secret)
-      .digest();
-  }
-
-  private generate(method: Method, previous?: Uint8Array) {
-    for (;;) {
-      const secret =
-        method === 'otp'
-          ? String(randomInt(1_000_000)).padStart(6, '0')
-          : randomBytes(32).toString('base64url');
-      const hash = this.hash(secret);
-      if (!previous || !timingSafeEqual(hash, previous))
-        return { secret, hash };
-    }
+  ) {
+    this.secrets = new ChallengeSecret(config.get('LOGIN_CHALLENGE_HMAC_KEY'));
   }
 
   private cooldown(lastSentAt: Date, now: number, context: AuthAuditContext) {
@@ -104,7 +85,10 @@ export class LoginChallengeService {
       await this.challenges.update(previous.id, { consumedReason: 'replaced' });
     }
     const attemptId = randomUUID();
-    const { secret, hash } = this.generate(method, previous?.secretHash);
+    const { secret, hash } = this.secrets.generate(
+      method,
+      previous?.secretHash,
+    );
     await this.challenges.insert({
       id: attemptId,
       userId,
@@ -169,7 +153,7 @@ export class LoginChallengeService {
     }
     if (attempt.method !== method)
       return { error: invalidConfirmation(), outcome: 'wrong_method' } as const;
-    if (!timingSafeEqual(this.hash(secret), attempt.secretHash)) {
+    if (!this.secrets.matches(secret, attempt.secretHash)) {
       if (method === 'otp') {
         const attempts = attempt.attempts + 1;
         const consumedReason =
@@ -220,7 +204,10 @@ export class LoginChallengeService {
     }
     const now = Date.now();
     this.cooldown(attempt.lastSentAt, now, context);
-    const { secret, hash } = this.generate(attempt.method, attempt.secretHash);
+    const { secret, hash } = this.secrets.generate(
+      attempt.method,
+      attempt.secretHash,
+    );
     await this.challenges.update(id, {
       secretHash: hash,
       lastSentAt: new Date(now),

@@ -15,27 +15,27 @@ import {
   ApiOperation,
 } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { loadConfirmationPage } from '@/core/http/confirmation-page';
 import { Access } from '@/core/http/decorators/access.decorator';
+import { ApiConfirmation } from '@/core/http/decorators/api-confirmation.decorator';
 import { ApiErrors } from '@/core/http/decorators/api-responses.decorator';
+import {
+  ChallengeLinkDto,
+  challengeToken,
+} from '@/core/http/dto/challenge-link.dto';
+import { ConfirmationPipe } from '@/core/http/pipes/confirmation.pipe';
 import { authContext } from '../shared/auth-context';
-import { loadConfirmationPage } from '../shared/confirmation-page';
-import { ApiConfirmation } from '../shared/decorators/api-confirmation.decorator';
 import {
   AttemptDto,
+  OtpDto,
   ChallengeDto,
   ConfirmationRequiredDto,
 } from '../shared/dto/confirmation.dto';
-import { ConfirmationPipe } from '../shared/pipes/confirmation.pipe';
 import {
   ApiSessionCookies,
   ApiLoginUnavailable,
 } from './decorators/session-responses.decorator';
-import {
-  LoginDto,
-  LoginLinkDto,
-  loginToken,
-  type ConfirmLoginDto,
-} from './dto/login.dto';
+import { LoginDto, type ConfirmLoginDto } from './dto/login.dto';
 import { AuthenticationService } from './services/authentication.service';
 import { LoginChallengeService } from './services/login-challenge.service';
 
@@ -79,11 +79,11 @@ export class AuthController {
   @Access({ type: 'public', auth: 'confirm' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Confirm sign-in' })
-  @ApiConfirmation(loginToken)
+  @ApiConfirmation(challengeToken)
   @ApiSessionCookies()
   @ApiErrors(400, 401, 403, 429, 503)
   async confirm(
-    @Body(new ConfirmationPipe(LoginLinkDto)) body: ConfirmLoginDto,
+    @Body(new ConfirmationPipe(OtpDto, ChallengeLinkDto)) body: ConfirmLoginDto,
     @Req() request: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
   ) {

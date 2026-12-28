@@ -1,6 +1,6 @@
 # Backend fundamentals training
 
-A NestJS application for registration, authentication, role-based access control and user profiles. It covers exercises 1.1.0, 1.1.1, 2.1.2, 2.1.3 and 2.1.4. Nest uses Fastify for HTTP and TypeORM for PostgreSQL.
+A NestJS application for registration, authentication, role-based access control and user profiles. It covers exercises 1.1.0, 1.1.1, 2.1.2, 2.1.3, 2.1.4 and 3.1.5. Nest uses Fastify for HTTP and TypeORM for PostgreSQL.
 
 ## Run locally
 
@@ -13,7 +13,7 @@ docker compose ps
 curl --cacert .local-tls/localhost.crt https://localhost:3007/health
 ```
 
-`env:init` creates a local TLS certificate and key in `.local-tls/` and generates separate secrets in `.env`. Run it again when upgrading from a version without SeaweedFS. It adds a missing `SEAWEEDFS_SECRET_KEY` and preserves existing values.
+`env:init` creates a local TLS certificate and key in `.local-tls/` and generates separate secrets in `.env`. Run it again after upgrading. It adds missing `SEAWEEDFS_SECRET_KEY` and `EMAIL_CHANGE_HMAC_KEY` values and preserves existing settings.
 
 | Service | Local address |
 | --- | --- |
@@ -104,7 +104,7 @@ Codes and links expire after 10 minutes. A resend becomes available after 60 sec
 
 ## Authorization
 
-Each route declares one access rule of type `public`, `permission` or `receipt`. Fastify runs the checks before parsing the request body.
+Each route declares one access rule of type `public`, `permission` or `receipt`. Fastify checks access before reading file uploads. For a profile PATCH it parses the JSON first because the requested fields determine the required permissions.
 
 - `@Access({ type: 'public' })` marks a public operation.
 - `@UserAction('read', { foreign: 'read_any' })` creates a `permission` rule. It requires `users@read` and checks `users@read_any` when the route's `userId` differs from the authenticated ID. Both checks precede the target lookup.
@@ -139,9 +139,53 @@ In a grant, omitting `actions` or passing `[]` grants all current and future act
 
 `GET /users/{userId}/photo` checks the same permissions again and streams WebP. The two routes share a per-user limit of 120 requests per minute for the caller's own data and 60 for all other users combined.
 
-A missing photo or a target in the `deleting` or `deleted` state yields `photoUrl: null` and a photo request returns `404`. A stored key with a missing object returns `503`. The profile API currently supports reads only.
+A missing photo or a target in the `deleting` or `deleted` state yields `photoUrl: null` and a photo request returns `404`. A stored key with a missing object returns `503`.
 
-Compose creates the private `profile-photos` bucket in SeaweedFS. The API reads objects through the S3 SDK. The storage port stays inside the Compose network. Check bucket access from the API container with the following command.
+### Edit a profile
+
+Use the variables and cookie jar from [Create the first administrator](#create-the-first-administrator). All six operations require a signed-in user with `users@update`. Editing another account requires `users@update_any` as well.
+
+```sh
+PROFILE="$API/users/$USER_ID"
+
+curl --cacert "$CA" -b "$COOKIES" -X PATCH "$PROFILE" \
+  -H 'Content-Type: application/json' -d '{"displayName":"Alex"}'
+```
+
+Send only the fields you want to change. Use `null` to clear the display name. Direct changes to `email` or `status` require `users@update_any` even on your own account. Only `active` and `blocked` accounts can be edited. Blocking the last active holder of `rbac@manage` returns `409`.
+
+### Change your own email
+
+The default `EMAIL_CHANGE_METHOD` is `otp`. To use links, set it to `magic_link` in `.env` and recreate the API container. Use a separate `EMAIL_CHANGE_HMAC_KEY` of at least 32 bytes. Keep the same account signed in throughout confirmation.
+
+```sh
+curl --cacert "$CA" -b "$COOKIES" "$PROFILE/email-change" \
+  -H 'Content-Type: application/json' -d '{"newEmail":"alex+new@example.com"}'
+
+CHALLENGE_ID='<challengeId from the response>'
+CODE='<six digits from Mailpit>'
+curl --cacert "$CA" -b "$COOKIES" "$PROFILE/email-change/confirm" \
+  -H 'Content-Type: application/json' \
+  -d "{\"challengeId\":\"$CHALLENGE_ID\",\"code\":\"$CODE\"}"
+```
+
+Read the code in [Mailpit](http://localhost:8025). For a magic link, open it in a browser signed in as the same user and press the confirmation button. The page reads the token from the URL fragment, removes it from the address bar and sends it via POST only after confirmation.
+
+A challenge expires after 10 minutes. To resend, POST `{"challengeId":"<id>"}` to `/users/{userId}/email-change/resend` after 60 seconds. Resending replaces the old secret. If SMTP fails after the challenge is saved, the `503` response includes the challenge ID and the wait time. Each user can request up to five emails per hour.
+
+### Upload and clear a photo
+
+```sh
+curl --cacert "$CA" -b "$COOKIES" -X PUT "$PROFILE/photo" -F 'file=@avatar.jpg'
+curl --cacert "$CA" -b "$COOKIES" --fail "$PROFILE/photo" -o /tmp/profile.webp
+curl --cacert "$CA" -b "$COOKIES" -i -X DELETE "$PROFILE/photo"
+```
+
+Send a single JPEG, PNG or WebP of up to 5 MiB, with each side between 64 and 4096 pixels. The server applies orientation, fits the image inside 1024 × 1024 without upscaling and stores a metadata-free WebP. PATCH, PUT and DELETE share a limit of 30 changes per user per hour.
+
+Clearing a photo immediately removes the profile link and returns `204`. Replaced and cleared objects go into `storage_cleanup_jobs`. The worker checks the queue every minute and tries up to five times. An hourly scan queues unreferenced uploads older than one hour. Use a dedicated bucket for each environment.
+
+Compose creates the private `profile-photos` bucket in SeaweedFS. The API accesses objects through the S3 SDK. The storage port stays inside the Compose network. Check bucket access from the API container with the following command.
 
 ```sh
 docker compose exec -T api node -e '
@@ -182,9 +226,9 @@ Stop the host process before starting the API container again. For manual databa
   - `registration/` creates accounts, confirms email addresses and assigns the initial role on activation.
   - `authentication/` handles login, email challenges, session cookies, JWT validation, refresh and logout.
   - `authorization/` checks route access using the authenticated user and the current RBAC policy.
-  - `shared/` holds the DTOs, confirmation helpers and audit context used by more than one auth feature.
+  - `shared/` holds the DTOs and audit context used by more than one auth feature.
 - `src/modules/rbac` manages roles, permissions, grants, user assignments and the cached policy. Its policy service initializes the first administrator.
-- `src/modules/users` owns account queries, profile responses and photo access.
+- `src/modules/users` owns account queries, profile updates, email changes and photo cleanup.
 - `src/core` contains application setup, configuration, HTTP infrastructure, database connectivity, health checks, audit logging, SMTP, storage and throttling.
 - `src/database` contains the TypeORM CLI data source and migrations. Entity definitions live in their owning modules.
 - `client/` contains the browser fetch helper and its tests. The server build excludes this directory.
