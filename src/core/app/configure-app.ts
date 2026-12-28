@@ -1,18 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import compression from '@fastify/compress';
+import fastifyCookie from '@fastify/cookie';
 import { ValidationPipe } from '@nestjs/common';
 import {
   FastifyAdapter,
   type NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import compression from '@fastify/compress';
-import fastifyCookie from '@fastify/cookie';
 import { ConfigService } from '@/core/config/config.service';
-import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
+import { bodyValidation } from '@/core/http/body-validation';
 import { configureCors } from '@/core/http/cors';
+import { HttpExceptionFilter } from '@/core/http/http-exception.filter';
 import { RequestHooks } from '@/core/http/request-hooks';
-import { bodyValidation } from '@/core/http/confirmation.pipe';
 
 export function createAdapter() {
   const { HTTPS_CERT_PATH, HTTPS_KEY_PATH, TRUST_PROXY } = process.env;
@@ -70,7 +70,7 @@ export async function configureApp(app: NestFastifyApplication) {
     .getInstance()
     .get(
       '/openapi.json',
-      { config: { access: { public: true } } },
+      { config: { access: { type: 'public' } } },
       () => document,
     );
 }

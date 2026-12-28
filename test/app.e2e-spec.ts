@@ -19,7 +19,20 @@ it('checks migrated tables and serves the OpenAPI contract', async () => {
       '/users/{userId}/photo': {
         get: {
           security: [{ access_token: [] }],
+          parameters: [
+            {
+              name: 'userId',
+              in: 'path',
+              required: true,
+              schema: { pattern: '^[A-Za-z0-9_-]{1,128}$' },
+            },
+          ],
           responses: {
+            400: expect.anything(),
+            401: expect.anything(),
+            403: expect.anything(),
+            404: expect.anything(),
+            429: expect.anything(),
             200: {
               content: { 'image/webp': { schema: { format: 'binary' } } },
             },

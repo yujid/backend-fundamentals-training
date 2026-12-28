@@ -1,15 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from '@jest/globals';
 import { Logger } from '@nestjs/common';
-import { SessionTokenService } from '@/modules/auth/session-token.service';
-import { RbacPolicyService } from '@/modules/rbac/rbac-policy.service';
-import type {
-  GrantResponse,
-  PermissionResponse,
-  RoleResponse,
-} from '@/modules/rbac/rbac.dto';
-import { PolicyState, UserRole } from '@/modules/rbac/rbac.entity';
-import { RbacService } from '@/modules/rbac/rbac.service';
+import { SessionTokenService } from '@/modules/auth/authentication/services/session-token.service';
+import type { GrantResponse } from '@/modules/rbac/dto/grant.dto';
+import type { PermissionResponse } from '@/modules/rbac/dto/permission.dto';
+import type { RoleResponse } from '@/modules/rbac/dto/role.dto';
+import { PolicyState } from '@/modules/rbac/entities/policy-state.entity';
+import { UserRole } from '@/modules/rbac/entities/user-role.entity';
+import { RbacPolicyService } from '@/modules/rbac/services/rbac-policy.service';
+import { RbacService } from '@/modules/rbac/services/rbac.service';
 import { createTestApp, otp } from './create-test-app';
 import { bootstrapId } from './rbac-fixture';
 

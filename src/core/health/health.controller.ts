@@ -1,8 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { HealthCheck } from '@nestjs/terminus';
 import { ConfigService } from '@/core/config/config.service';
-import { Access } from '@/core/http/access.decorator';
-import { AuthorizationService } from '@/modules/authorization/authorization.service';
+import { Access } from '@/core/http/decorators/access.decorator';
+import { AuthorizationService } from '@/modules/auth/authorization/services/authorization.service';
 import { HealthService } from './health.service';
 
 @Controller('health')
@@ -14,7 +14,7 @@ export class HealthController {
   ) {}
 
   @Get()
-  @Access({ public: true })
+  @Access({ type: 'public' })
   @HealthCheck()
   async check() {
     const healthCheckEnabled = this.configService.get('HEALTH_CHECK_ENABLED');
@@ -27,7 +27,7 @@ export class HealthController {
   }
 
   @Get('ready')
-  @Access({ public: true })
+  @Access({ type: 'public' })
   @HealthCheck()
   async ready() {
     await this.authorization.checkReadiness();

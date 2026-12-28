@@ -1,44 +1,32 @@
-import {
-  applyDecorators,
-  Controller,
-  Get,
-  Param,
-  Req,
-  Res,
-} from '@nestjs/common';
+import { Controller, Get, Param, Req, Res } from '@nestjs/common';
 import { ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { Access } from '@/core/http/access.decorator';
+import { userIdPattern } from '@/core/http/access-rule';
 import { ApiError } from '@/core/http/api-error';
-import { ApiErrors } from '@/core/http/api-responses';
-import { profileIdPattern, UserProfileDto } from './user-profile.dto';
-import { UsersService } from './users.service';
-
-function ProfileRead() {
-  return applyDecorators(
-    Access({ permission: 'users', action: 'read', profileRead: true }),
-    ApiParam({
-      name: 'userId',
-      schema: { type: 'string', pattern: profileIdPattern.source },
-    }),
-    ApiErrors(400, 404, 429),
-  );
-}
+import { ApiErrors } from '@/core/http/decorators/api-responses.decorator';
+import { UserAction } from './decorators/user-action.decorator';
+import { UserProfileDto } from './dto/user-profile.dto';
+import { UsersService } from './services/users.service';
 
 @ApiTags('Users')
+@ApiParam({
+  name: 'userId',
+  schema: { type: 'string', pattern: userIdPattern.source },
+})
+@ApiErrors(400, 404, 429)
 @Controller('users')
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 
   @Get(':userId')
-  @ProfileRead()
+  @UserAction('read', { foreign: 'read_any' })
   @ApiOkResponse({ type: UserProfileDto })
   profile(@Param('userId') id: string) {
     return this.users.profile(id);
   }
 
   @Get(':userId/photo')
-  @ProfileRead()
+  @UserAction('read', { foreign: 'read_any' })
   @ApiOkResponse({
     content: { 'image/webp': { schema: { type: 'string', format: 'binary' } } },
     headers: {

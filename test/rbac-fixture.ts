@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
-import { User } from '@/modules/users/user.entity';
+import { User } from '@/modules/users/entities/user.entity';
 
 export const bootstrapId = randomUUID();
 

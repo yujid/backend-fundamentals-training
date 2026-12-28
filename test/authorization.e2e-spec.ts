@@ -11,14 +11,15 @@ import {
   Req,
 } from '@nestjs/common';
 import { SignJWT } from 'jose';
+import { ApiError } from '@/core/http/api-error';
 import {
   Access,
   type AuthenticatedRequest,
-} from '@/core/http/access.decorator';
-import { ApiError } from '@/core/http/api-error';
-import { AuthorizationService } from '@/modules/authorization/authorization.service';
-import { RbacPolicyService } from '@/modules/rbac/rbac-policy.service';
-import { RbacService } from '@/modules/rbac/rbac.service';
+} from '@/core/http/decorators/access.decorator';
+import { AuthorizationService } from '@/modules/auth/authorization/services/authorization.service';
+import { RbacPolicyService } from '@/modules/rbac/services/rbac-policy.service';
+import { RbacService } from '@/modules/rbac/services/rbac.service';
+import { UserAction } from '@/modules/users/decorators/user-action.decorator';
 import { createTestApp } from './create-test-app';
 import { assignRole, bootstrapId, insertAdmin } from './rbac-fixture';
 
@@ -34,7 +35,7 @@ class DocumentsController {
   constructor(private readonly authorization: AuthorizationService) {}
 
   @Get(':id')
-  @Access({ permission: ' Users ', action: 'READ' })
+  @Access({ type: 'permission', permission: ' Users ', action: 'READ' })
   read(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const resource = lookup(id);
 
@@ -46,13 +47,14 @@ class DocumentsController {
   }
 
   @Patch(':id')
-  @Access({ permission: 'users', action: 'read' })
+  @Access({ type: 'permission', permission: 'users', action: 'read' })
   update() {
     throw new ApiError(429, 'operation_limited');
   }
 
   @Get(':id/status')
   @Access({
+    type: 'receipt',
     receipt: 'Deletion-Receipt',
     permission: 'users',
     action: 'delete',
@@ -65,15 +67,21 @@ class DocumentsController {
   }
 
   @Get(':id/receipt')
-  @Access({ receipt: 'Deletion-Receipt' })
+  @Access({ type: 'receipt', receipt: 'Deletion-Receipt' })
   receipt(@Headers('deletion-receipt') receipt: string) {
     if (receipt !== 'valid-receipt') throw new NotFoundException();
 
     return { ok: true };
   }
 
+  @Get('owners/:userId/check')
+  @UserAction('update', { foreign: 'update_any' })
+  checkUpdate() {
+    return { ok: true };
+  }
+
   @Get(':id/unknown')
-  @Access({ permission: 'users', action: 'unknown' })
+  @Access({ type: 'permission', permission: 'users', action: 'unknown' })
   unknown() {
     return { ok: true };
   }
@@ -87,20 +95,42 @@ class InvalidController {
   }
 
   @Get('mixed')
-  @Access({ public: true, permission: 'users', action: 'read' })
+  @Access({ type: 'public', permission: 'users', action: 'read' })
   mixed() {
     return 'unexpected';
   }
 
   @Get('format')
-  @Access({ permission: 'users', action: '*' })
+  @Access({ type: 'permission', permission: 'users', action: '*' })
   format() {
     return 'unexpected';
   }
 
+  @Get('missing-target')
+  @Access({
+    type: 'permission',
+    permission: 'users',
+    action: 'read',
+    foreign: 'read_any',
+  })
+  missingTarget() {
+    return 'unexpected';
+  }
+
+  @Get('malformed/:userId')
+  @Access({
+    type: 'permission',
+    permission: 'users',
+    action: 'read',
+    foreign: '*',
+  })
+  malformed() {
+    return 'unexpected';
+  }
+
   @Get('duplicate')
-  @Access({ permission: 'users', action: 'read' })
-  @Access({ permission: 'users', action: 'delete' })
+  @Access({ type: 'permission', permission: 'users', action: 'read' })
+  @Access({ type: 'permission', permission: 'users', action: 'delete' })
   duplicate() {
     return 'unexpected';
   }
@@ -373,6 +403,25 @@ it('distinguishes a users database failure from an invalid session', async () =>
   expect(lookup).not.toHaveBeenCalled();
 });
 
+it('uses the foreign action declared on the route only for another user', async () => {
+  const api = await start();
+  await assignRole(api.db, actor, 'user');
+
+  const authorize = jest.spyOn(api.rbac, 'authorize');
+  const check = (id: string) => api.get('/documents/owners/' + id + '/check');
+
+  expect((await check(actor)).status).toBe(200);
+  expect(authorize.mock.calls).toEqual([[actor, 'users', 'update']]);
+
+  authorize.mockClear();
+
+  expect((await check(other)).status).toBe(403);
+  expect(authorize.mock.calls).toEqual([
+    [actor, 'users', 'update'],
+    [actor, 'users', 'update_any'],
+  ]);
+});
+
 it('invalid declarations fail readiness and cannot invoke the handler', async () => {
   const { request } = await createTestApp({}, [InvalidController]);
 
@@ -382,6 +431,8 @@ it('invalid declarations fail readiness and cannot invoke the handler', async ()
     '/invalid/mixed',
     '/invalid/format',
     '/invalid/duplicate',
+    '/invalid/missing-target',
+    '/invalid/malformed/target',
   ]) {
     const result = await request(path, { method: 'GET' });
     expect(result.status).toBe(503);

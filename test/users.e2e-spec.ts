@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { expect } from '@jest/globals';
 import { Logger } from '@nestjs/common';
-import { SessionTokenService } from '@/modules/auth/session-token.service';
-import { RbacService } from '@/modules/rbac/rbac.service';
-import { PhotoStorage } from '@/modules/users/photo-storage';
-import { userStatuses } from '@/modules/users/user.entity';
-import { UsersService } from '@/modules/users/users.service';
+import { PhotoStorage } from '@/core/storage/photo-storage';
+import { SessionTokenService } from '@/modules/auth/authentication/services/session-token.service';
+import { RbacService } from '@/modules/rbac/services/rbac.service';
+import { userStatuses } from '@/modules/users/entities/user.entity';
+import { UsersService } from '@/modules/users/services/users.service';
 import { createTestApp } from './create-test-app';
 import { assignRole, bootstrapId } from './rbac-fixture';
 
