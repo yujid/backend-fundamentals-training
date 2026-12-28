@@ -5,11 +5,19 @@ import {
 } from '@nestjs/throttler';
 import { isUUID } from 'class-validator';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { AuditService } from '@/core/audit/audit.service';
 import { ConfigService } from '@/core/config/config.service';
-import { AuthAuditService } from '@/modules/auth/auth-audit.service';
-import { AuthorizationService } from '@/modules/authorization/authorization.service';
-import { profileIdPattern } from '@/modules/users/user-profile.dto';
+import { AuthorizationService } from '@/modules/auth/authorization/services/authorization.service';
+import { userIdPattern, type AccessRule } from './access-rule';
 import { ApiError } from './api-error';
+
+function readsProfile(rule?: AccessRule) {
+  return (
+    rule?.permission === 'users' &&
+    rule.action === 'read' &&
+    rule.foreign === 'read_any'
+  );
+}
 
 @Injectable()
 export class RequestHooks {
@@ -18,7 +26,7 @@ export class RequestHooks {
   constructor(
     private readonly config: ConfigService,
     private readonly authorization: AuthorizationService,
-    private readonly audit: AuthAuditService,
+    private readonly audit: AuditService,
     @InjectThrottlerStorage() private readonly limits: ThrottlerStorage,
   ) {}
 
@@ -33,19 +41,19 @@ export class RequestHooks {
     server.addHook('onRequest', async (request, reply) => {
       if (!request.routeOptions.url) return;
 
-      const { auth, registration, profileRead } = request.routeOptions.config;
+      const { auth, registration, access } = request.routeOptions.config;
 
-      if (profileRead) {
-        const { userId } = request.params as { userId: string };
+      if (access?.foreign) {
+        const { userId } = request.params as { userId?: string };
 
-        if (!profileIdPattern.test(userId))
+        if (userId !== undefined && !userIdPattern.test(userId))
           throw new ApiError(400, 'invalid_user_id');
       }
 
       await this.authorization.authorize(request);
 
-      if (profileRead && request.userId) {
-        const self = request.profileTargetId === request.userId;
+      if (readsProfile(access) && request.userId) {
+        const self = request.targetUserId === request.userId;
 
         await this.limit(
           request,
@@ -83,10 +91,9 @@ export class RequestHooks {
     });
 
     server.addHook('onResponse', (request, reply, done) => {
-      const { auth, registration, rbac, profileRead } =
-        request.routeOptions.config;
+      const { auth, registration, rbac, access } = request.routeOptions.config;
 
-      if (profileRead) {
+      if (readsProfile(access)) {
         const { userId } = request.params as { userId: string };
         const actor = request.userId ?? request.authAudit?.userId;
 
@@ -96,7 +103,7 @@ export class RequestHooks {
           actorUserId: actor,
           operation: request.method + ' ' + request.routeOptions.url,
           scope: actor ? (actor === userId ? 'self' : 'foreign') : undefined,
-          targetUserId: request.profileTargetId,
+          targetUserId: request.targetUserId,
           action: request.checkedAction,
           result: reply.statusCode,
           reason: request.photoError,
@@ -143,11 +150,11 @@ export class RequestHooks {
     request: FastifyRequest,
     operation: string,
     max: number,
-    subject = request.ip,
+    userId?: string,
   ) {
     // Zero block duration lets the oldest request expire from the sliding window.
     const { isBlocked, timeToBlockExpire } = await this.limits.increment(
-      operation + ':' + subject,
+      operation + ':' + (userId ?? request.ip),
       60_000,
       max,
       0,
@@ -155,11 +162,7 @@ export class RequestHooks {
     );
     if (isBlocked) {
       this.logger.warn({
-        event:
-          operation +
-          (request.routeOptions.config.profileRead
-            ? '_user_limit'
-            : '_ip_limit'),
+        event: operation + (userId ? '_user_limit' : '_ip_limit'),
         result: 'limited',
         requestId: request.id,
       });

@@ -13,21 +13,21 @@ import { configureApp, createAdapter } from '@/core/app/configure-app';
 import { ConfigService } from '@/core/config/config.service';
 import type { Config } from '@/core/config/config.types';
 import { validateConfig } from '@/core/config/config.validation';
-import { SMTP_MAILER, type SendMail } from '@/core/mail/smtp.module';
 import {
   Access,
   type AuthenticatedRequest,
-} from '@/core/http/access.decorator';
-import { AuthorizationModule } from '@/modules/authorization/authorization.module';
-import { LoginChallenge } from '@/modules/auth/login-challenge.entity';
-import { RegistrationChallenge } from '@/modules/registration/registration-challenge.entity';
-import { User } from '@/modules/users/user.entity';
+} from '@/core/http/decorators/access.decorator';
+import { SMTP_MAILER, type SendMail } from '@/core/mail/smtp';
+import { AuthModule } from '@/modules/auth/auth.module';
+import { LoginChallenge } from '@/modules/auth/authentication/entities/login-challenge.entity';
+import { RegistrationChallenge } from '@/modules/auth/registration/entities/registration-challenge.entity';
+import { User } from '@/modules/users/entities/user.entity';
 import { bootstrapId, insertAdmin } from './rbac-fixture';
 
 @Controller()
 class ProtectedController {
   @Get('protected')
-  @Access({ permission: 'users', action: 'read' })
+  @Access({ type: 'permission', permission: 'users', action: 'read' })
   get(@Req() request: AuthenticatedRequest) {
     return { userId: request.userId };
   }
@@ -93,7 +93,7 @@ export async function createTestApp(
     },
   );
   const module = await Test.createTestingModule({
-    imports: [AppModule, AuthorizationModule],
+    imports: [AppModule, AuthModule],
     controllers: [ProtectedController, ...controllers],
   })
     .overrideProvider(ConfigService)

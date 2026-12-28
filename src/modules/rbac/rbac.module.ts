@@ -1,12 +1,13 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '@/modules/auth/auth.module';
-import { RbacAdminService } from './rbac-admin.service';
-import { RbacPolicyService } from './rbac-policy.service';
+import { AuditModule } from '@/core/audit/audit.module';
+import { UsersModule } from '@/modules/users/users.module';
 import { RbacController } from './rbac.controller';
-import { RbacService } from './rbac.service';
+import { RbacAdminService } from './services/rbac-admin.service';
+import { RbacPolicyService } from './services/rbac-policy.service';
+import { RbacService } from './services/rbac.service';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuditModule, UsersModule],
   controllers: [RbacController],
   providers: [RbacService, RbacPolicyService, RbacAdminService],
   exports: [RbacService, RbacPolicyService],

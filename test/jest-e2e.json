@@ -28,7 +28,8 @@
   ],
   "collectCoverageFrom": [
     "src/**/*.ts",
-    "!src/**/*.spec.ts",
+    "client/**/*.ts",
+    "!**/*.spec.ts",
     "!src/main.ts",
     "!src/database/data-source.ts"
   ],

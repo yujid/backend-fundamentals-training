@@ -1,29 +1,10 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { SmtpModule } from '@/core/mail/smtp.module';
-import { UsersModule } from '@/modules/users/users.module';
-import { AuthAuditService } from './auth-audit.service';
-import { AuthRateLimitService } from './auth-rate-limit.service';
-import { AuthController } from './auth.controller';
-import { AuthService } from './auth.service';
-import { LoginChallenge } from './login-challenge.entity';
-import { LoginChallengeService } from './login-challenge.service';
-import { SessionTokenService } from './session-token.service';
+import { AuthenticationModule } from './authentication/authentication.module';
+import { AuthorizationModule } from './authorization/authorization.module';
+import { RegistrationModule } from './registration/registration.module';
 
 @Module({
-  imports: [
-    UsersModule,
-    TypeOrmModule.forFeature([LoginChallenge]),
-    SmtpModule,
-  ],
-  controllers: [AuthController],
-  providers: [
-    AuthService,
-    SessionTokenService,
-    LoginChallengeService,
-    AuthAuditService,
-    AuthRateLimitService,
-  ],
-  exports: [AuthService, AuthAuditService],
+  imports: [RegistrationModule, AuthenticationModule, AuthorizationModule],
+  exports: [AuthorizationModule],
 })
 export class AuthModule {}

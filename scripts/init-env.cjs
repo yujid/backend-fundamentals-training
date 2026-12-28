@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -32,10 +33,12 @@ if (!existsSync(cert) && !existsSync(key)) {
   console.log('Created a local HTTPS certificate.');
 }
 
+const secret = () => randomBytes(32).toString('base64url');
+
 const template = readFileSync('.env.example', 'utf8');
 const env = template.replace(
   /^([A-Z_]+_(?:SECRET|KEY))=$/gm,
-  (_, name) => `${name}=${randomBytes(32).toString('base64url')}`,
+  (_, name) => `${name}=${secret()}`,
 );
 
 try {
@@ -43,5 +46,14 @@ try {
   console.log('Created .env with separate local secrets.');
 } catch (error) {
   if (error.code !== 'EEXIST') throw error;
-  console.log('Keeping existing .env.');
+  if (
+    !/^\s*(?:export\s+)?SEAWEEDFS_SECRET_KEY\s*=/m.test(
+      readFileSync('.env', 'utf8'),
+    )
+  ) {
+    appendFileSync('.env', `\nSEAWEEDFS_SECRET_KEY=${secret()}\n`);
+    console.log('Added the local SeaweedFS key to .env.');
+  } else {
+    console.log('Keeping existing .env.');
+  }
 }

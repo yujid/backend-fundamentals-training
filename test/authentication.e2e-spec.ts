@@ -1,12 +1,12 @@
-import { expect } from '@jest/globals';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { expect } from '@jest/globals';
 import { ForbiddenException } from '@nestjs/common';
 import argon2 from 'argon2';
 import { decodeJwt, SignJWT } from 'jose';
 import type { ConfirmationMethod } from '@/core/config/config.types';
-import type { ChallengeDto } from '@/core/http/confirmation.dto';
 import { ApiError } from '@/core/http/api-error';
-import { SessionTokenService } from '@/modules/auth/session-token.service';
+import { SessionTokenService } from '@/modules/auth/authentication/services/session-token.service';
+import type { ChallengeDto } from '@/modules/auth/shared/dto/confirmation.dto';
 import {
   createTestApp,
   otp,

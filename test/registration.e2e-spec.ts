@@ -1,8 +1,8 @@
 import { expect } from '@jest/globals';
 import argon2 from 'argon2';
 import type { ConfirmationMethod } from '@/core/config/config.types';
-import type { ChallengeDto } from '@/core/http/confirmation.dto';
-import type { ActiveUserDto } from '@/modules/registration/registration.dto';
+import type { ActiveUserDto } from '@/modules/auth/registration/dto/registration.dto';
+import type { ChallengeDto } from '@/modules/auth/shared/dto/confirmation.dto';
 import {
   createTestApp,
   otp,
