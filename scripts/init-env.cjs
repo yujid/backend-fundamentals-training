@@ -46,14 +46,13 @@ try {
   console.log('Created .env with separate local secrets.');
 } catch (error) {
   if (error.code !== 'EEXIST') throw error;
-  if (
-    !/^\s*(?:export\s+)?SEAWEEDFS_SECRET_KEY\s*=/m.test(
-      readFileSync('.env', 'utf8'),
-    )
-  ) {
-    appendFileSync('.env', `\nSEAWEEDFS_SECRET_KEY=${secret()}\n`);
-    console.log('Added the local SeaweedFS key to .env.');
-  } else {
-    console.log('Keeping existing .env.');
+
+  const current = readFileSync('.env', 'utf8');
+  for (const name of ['SEAWEEDFS_SECRET_KEY', 'EMAIL_CHANGE_HMAC_KEY']) {
+    if (new RegExp('^\\s*(?:export\\s+)?' + name + '\\s*=', 'm').test(current))
+      continue;
+
+    appendFileSync('.env', '\n' + name + '=' + secret() + '\n');
+    console.log('Added ' + name + ' to .env.');
   }
 }

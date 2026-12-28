@@ -21,6 +21,7 @@ const env = {
   REGISTRATION_HMAC_KEY: key(),
   LOGIN_CHALLENGE_HMAC_KEY: key(),
   AUTH_AUDIT_HMAC_KEY: key(),
+  EMAIL_CHANGE_HMAC_KEY: key(),
 };
 function load(overrides: Record<string, string> = {}) {
   const values = validateConfig({ ...env, ...overrides });
@@ -77,6 +78,10 @@ it.each([
   ['LOGIN_CHALLENGE_HMAC_KEY', 'short'],
   ['LOGIN_CHALLENGE_HMAC_KEY', env.REGISTRATION_HMAC_KEY],
   ['AUTH_AUDIT_HMAC_KEY', env.LOGIN_CHALLENGE_HMAC_KEY],
+  ['EMAIL_CHANGE_HMAC_KEY', undefined],
+  ['EMAIL_CHANGE_HMAC_KEY', 'short'],
+  ['EMAIL_CHANGE_HMAC_KEY', env.LOGIN_CHALLENGE_HMAC_KEY],
+  ['EMAIL_CHANGE_METHOD', 'sms'],
   ['RBAC_BOOTSTRAP_ADMIN_USER_ID', 'invalid'],
   ['JWT_ISSUER', ''],
   ['JWT_AUDIENCE', undefined],

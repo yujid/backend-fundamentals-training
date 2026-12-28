@@ -28,6 +28,7 @@ Object.assign(process.env, {
   JWT_REFRESH_SECRET: secret(),
   LOGIN_CHALLENGE_HMAC_KEY: secret(),
   AUTH_AUDIT_HMAC_KEY: secret(),
+  EMAIL_CHANGE_HMAC_KEY: secret(),
   REGISTRATION_HMAC_KEY: secret(),
   JWT_ISSUER: 'test-issuer',
   JWT_AUDIENCE: 'test-audience',

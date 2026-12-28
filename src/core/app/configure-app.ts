@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import compression from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
+import multipart from '@fastify/multipart';
 import { ValidationPipe } from '@nestjs/common';
 import {
   FastifyAdapter,
@@ -37,6 +38,7 @@ export async function configureApp(app: NestFastifyApplication) {
   const config = app.get(ConfigService);
 
   await app.register(compression);
+  await app.register(multipart);
   await app.register(fastifyCookie, { secret: config.get('COOKIE_SECRET') });
 
   app.useGlobalPipes(new ValidationPipe(bodyValidation));

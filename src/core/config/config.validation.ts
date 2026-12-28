@@ -84,6 +84,8 @@ export const configValidationSchema = Joi.object<Config>({
   JWT_REFRESH_SECRET: secret,
   LOGIN_CHALLENGE_HMAC_KEY: secret,
   AUTH_AUDIT_HMAC_KEY: secret,
+  EMAIL_CHANGE_HMAC_KEY: secret,
+  EMAIL_CHANGE_METHOD: method,
   JWT_ISSUER: Joi.string().trim().required(),
   JWT_AUDIENCE: Joi.string().trim().required(),
   RBAC_BOOTSTRAP_ADMIN_USER_ID: Joi.string().guid().empty(''),
@@ -132,6 +134,7 @@ export function validateConfig(env: Record<string, unknown>): Config {
     'JWT_REFRESH_SECRET',
     'LOGIN_CHALLENGE_HMAC_KEY',
     'AUTH_AUDIT_HMAC_KEY',
+    'EMAIL_CHANGE_HMAC_KEY',
   ] as const) {
     const key = value[name];
     if (keys.has(key) || registration.equals(Buffer.from(key)))

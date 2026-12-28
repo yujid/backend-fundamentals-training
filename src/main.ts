@@ -16,7 +16,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     createAdapter(),
-    { logger: new ConsoleLogger({ json: true }) },
+    { logger: new ConsoleLogger({ json: true }), rawBody: true },
   );
   app.enableShutdownHooks();
   await configureApp(app);

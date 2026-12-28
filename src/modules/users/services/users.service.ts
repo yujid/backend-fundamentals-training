@@ -1,10 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryFailedError, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { ConfigService } from '@/core/config/config.service';
 import { ApiError } from '@/core/http/api-error';
 import { PhotoStorage } from '@/core/storage/photo-storage';
 import type { UserProfileDto } from '../dto/user-profile.dto';
+import { isEmailConflict } from '../email-conflict';
 import { User } from '../entities/user.entity';
 
 export type NewAccount = Pick<User, 'id' | 'email' | 'passwordHash' | 'status'>;
@@ -30,11 +31,7 @@ export class UsersService {
     try {
       await this.users.insert(user);
     } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        'constraint' in error &&
-        error.constraint === 'users_email_key'
-      ) {
+      if (isEmailConflict(error)) {
         throw new ApiError(409, 'email_already_registered');
       }
       throw error;
@@ -77,6 +74,28 @@ export class UsersService {
       select: { id: true, email: true, status: true },
       lock: { mode: 'pessimistic_write' },
     });
+  }
+
+  async editableProfile(id: string, lock?: 'pessimistic_write') {
+    if (!storedId.test(id)) throw new NotFoundException();
+
+    const user = await this.users.findOne({
+      where: { id },
+      select: {
+        id: true,
+        email: true,
+        displayName: true,
+        status: true,
+        photoKey: true,
+      },
+      lock: lock ? { mode: lock } : undefined,
+    });
+
+    if (!user) throw new NotFoundException();
+    if (user.status !== 'active' && user.status !== 'blocked')
+      throw new ApiError(409, 'profile_not_editable');
+
+    return user;
   }
 
   async profile(id: string): Promise<UserProfileDto> {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type RawBodyRequest } from '@nestjs/common';
 import {
   InjectThrottlerStorage,
   type ThrottlerStorage,
@@ -11,12 +11,44 @@ import { AuthorizationService } from '@/modules/auth/authorization/services/auth
 import { userIdPattern, type AccessRule } from './access-rule';
 import { ApiError } from './api-error';
 
+const updateEvents: Record<string, string> = {
+  PATCH: 'profile_update',
+  POST: 'email_change_request',
+  PUT: 'photo_upload',
+  DELETE: 'photo_clear',
+};
+
 function readsProfile(rule?: AccessRule) {
   return (
     rule?.permission === 'users' &&
     rule.action === 'read' &&
     rule.foreign === 'read_any'
   );
+}
+
+function updatesProfile(rule?: AccessRule) {
+  return rule?.permission === 'users' && rule.action === 'update';
+}
+
+function patchFields(request: RawBodyRequest<FastifyRequest>) {
+  const { body, rawBody } = request;
+  if (!rawBody || !body || typeof body !== 'object' || Array.isArray(body))
+    throw new ApiError(400, 'invalid_request');
+
+  const fields = Object.keys(body);
+  const allowed = ['displayName', 'email', 'status'];
+
+  // The parsed object loses duplicate keys, including escaped spellings of the same key.
+  const strings = rawBody.toString().matchAll(/"(?:\\.|[^"\\])*"\s*(:)?/g);
+  const keyCount = Array.from(strings).filter((match) => match[1]).length;
+  if (
+    !fields.length ||
+    fields.length !== keyCount ||
+    fields.some((key) => !allowed.includes(key))
+  )
+    throw new ApiError(400, 'invalid_request');
+
+  return fields;
 }
 
 @Injectable()
@@ -43,14 +75,33 @@ export class RequestHooks {
 
       const { auth, registration, access } = request.routeOptions.config;
 
-      if (access?.foreign) {
+      if (access?.foreign || updatesProfile(access)) {
         const { userId } = request.params as { userId?: string };
 
         if (userId !== undefined && !userIdPattern.test(userId))
           throw new ApiError(400, 'invalid_user_id');
       }
 
+      // A profile PATCH needs the parsed field names to select the required action.
+      if (updatesProfile(access) && request.method === 'PATCH') return;
+
       await this.authorization.authorize(request);
+
+      if (updatesProfile(access) && request.userId) {
+        if (request.method === 'POST') {
+          const { userId } = request.params as { userId: string };
+          this.authorization.requireOwner(request, userId);
+          request.targetUserId = userId;
+        } else if (request.method === 'PUT' || request.method === 'DELETE') {
+          await this.limit(
+            request,
+            'profile_write',
+            30,
+            request.userId,
+            3_600_000,
+          );
+        }
+      }
 
       if (readsProfile(access) && request.userId) {
         const self = request.targetUserId === request.userId;
@@ -90,8 +141,33 @@ export class RequestHooks {
         await this.limit(request, 'registration_resend', 10);
     });
 
+    server.addHook('preValidation', async (request) => {
+      if (
+        request.method !== 'PATCH' ||
+        !updatesProfile(request.routeOptions.config.access)
+      )
+        return;
+
+      request.profileFields = patchFields(request);
+      await this.authorization.authorize(request);
+      await this.limit(request, 'profile_write', 30, request.userId, 3_600_000);
+    });
+
     server.addHook('onResponse', (request, reply, done) => {
       const { auth, registration, rbac, access } = request.routeOptions.config;
+
+      if (updatesProfile(access) && updateEvents[request.method]) {
+        const { userId } = request.params as { userId: string };
+        this.audit.write({
+          event: updateEvents[request.method],
+          requestId: request.id,
+          actorUserId: request.userId ?? request.authAudit?.userId,
+          targetUserId: userIdPattern.test(userId) ? userId : undefined,
+          operation: request.method + ' ' + request.routeOptions.url,
+          fields: request.profileFields,
+          result: reply.statusCode,
+        });
+      }
 
       if (readsProfile(access)) {
         const { userId } = request.params as { userId: string };
@@ -151,11 +227,12 @@ export class RequestHooks {
     operation: string,
     max: number,
     userId?: string,
+    ttl = 60_000,
   ) {
     // Zero block duration lets the oldest request expire from the sliding window.
     const { isBlocked, timeToBlockExpire } = await this.limits.increment(
       operation + ':' + (userId ?? request.ip),
-      60_000,
+      ttl,
       max,
       0,
       operation,

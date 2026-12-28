@@ -5,7 +5,8 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "assets": [
-      "modules/auth/*/assets/*.html"
+      "modules/auth/*/assets/*.html",
+      "modules/users/assets/*.html"
     ]
   }
 }

@@ -61,7 +61,7 @@ type RequestOptions = {
   method?: 'GET' | 'POST' | 'OPTIONS' | 'PUT' | 'PATCH' | 'HEAD' | 'DELETE';
   headers?: Record<string, string>;
   payload?: unknown;
-  rawBody?: string;
+  rawBody?: string | Buffer;
 };
 export type Message = Parameters<SendMail>[0];
 export type ApiResponse = Awaited<
@@ -103,7 +103,7 @@ export async function createTestApp(
     .compile();
   const server = module.createNestApplication<NestFastifyApplication>(
     createAdapter(),
-    { logger: false },
+    { logger: false, rawBody: true },
   );
   app = server;
   await configureApp(server);
